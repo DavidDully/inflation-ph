@@ -6,11 +6,9 @@ import { PHMap } from "./map3d.js";
 import { C, $, $$, monthLabel, csvDownload } from "./panels/common.js";
 import { renderOverview } from "./panels/overview.js";
 import { run as runForecast, initForecast } from "./panels/forecast.js";
-import { renderDrivers } from "./panels/drivers.js";
+import { renderDrivers, highlightSector } from "./panels/drivers.js";
 import { renderRisk, initRisk } from "./panels/risk.js";
-import { renderStructure } from "./panels/structure.js";
 import { renderData, showSql } from "./panels/data.js";
-import { highlightSector } from "./panels/drivers.js";
 import * as motion from "./motion.js";
 
 let meta = null;
@@ -22,13 +20,16 @@ let monthList = [];
 let lastRegion = null;
 
 const RENDERERS = {
-  overview: renderOverview,
+  overview: async (s) => { await Promise.allSettled([renderOverview(s), renderDrivers(s)]); },
   forecast: (s) => runForecast(s),
-  drivers: renderDrivers,
-  risk: () => renderRisk(),
-  structure: renderStructure,
-  data: renderData,
+  details: async (s) => { await Promise.allSettled([renderRisk(), renderDrivers(s), renderData(s), renderOverview(s)]); },
 };
+// Charts inside a closed <details> draw at zero width; resize them on open.
+document.addEventListener("toggle", (e) => {
+  if (e.target.matches?.("details.section") && e.target.open) {
+    requestAnimationFrame(() => e.target.querySelectorAll(".js-plotly-plot").forEach((p) => window.Plotly?.Plots.resize(p)));
+  }
+}, true);
 const rendered = new Set();
 
 function plotlyReady() {
@@ -522,7 +523,9 @@ function renderKpis(k) {
     ["Core inflation", api.pct(k.core), coreMeta, ""],
     ["Next-month estimate", api.pct(k.nowcast_next),
       k.region && k.region !== "PHILIPPINES" ? "regional model" : "national model, published forecast", ""],
-    ["Chance above 4%", api.pct((k.breach_probability || 0) * 100), "risk estimate, test window", k.breach_probability > 0.5 ? "up" : ""],
+    ["Chance above 4%", api.pct((k.breach_probability || 0) * 100),
+      k.region && k.region !== "PHILIPPINES" ? "regional model, latest model month" : "avg across regions, latest model month",
+      k.breach_probability > 0.5 ? "up" : ""],
   ];
   const prevV = [...document.querySelectorAll("#kpis .v")].map((e) => e.textContent);
   $("#kpis").innerHTML = cards.map(([label, value, meta2, cls]) =>
@@ -601,7 +604,7 @@ function onState() {
   lastState = { ...state };
   if (!changed) return;
   if (sectorOnly) {
-    if (activeTab === "drivers") highlightSector(state.sector);
+    highlightSector(state.sector);
     return;
   }
 
