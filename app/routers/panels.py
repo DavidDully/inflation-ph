@@ -32,7 +32,8 @@ def kpis(end: str = Query("2026-10-01"), region: str | None = Query(None)):
     else:
         res = db.query("kpis", [end])
         row = res.rows[0] if res.rows else {}
-        breach = float(models.CLF["proba"].mean()) if not models.CLF.empty else None
+        latest = models.CLF["date"].max()
+        breach = float(models.CLF.loc[models.CLF["date"] == latest, "proba"].mean()) if not models.CLF.empty else None
         fc = models.FORECAST[models.FORECAST["model"] == "SARIMA"]
         nowcast = float(fc.sort_values("date").iloc[0]["inflation"]) if not fc.empty else None
         panel = "kpis"
