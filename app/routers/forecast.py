@@ -91,20 +91,11 @@ def shap_local(region: str, date: str):
 
 @router.get("/nowcast/residuals")
 def residuals():
-    import numpy as np
-    from statsmodels.tsa.statespace.sarimax import SARIMAX
-    from app.services.forecast import national_cpi
-
-    df = national_cpi()
-    fit = SARIMAX(np.log(df["cpi"].to_numpy()), order=(1, 1, 1),
-                  seasonal_order=(1, 1, 0, 12), enforce_stationarity=False,
-                  enforce_invertibility=False).fit(disp=False)
-    resid = np.asarray(fit.resid)[13:]
-    dates = df["date"].iloc[13:]
-    rows = [{"date": str(d)[:10], "residual": round(float(r), 4)}
-            for d, r in zip(dates, resid)]
-    return {"data": rows[-120:], "meta": {"panel_id": "nowcast_residuals",
-                                          "row_count": min(120, len(rows)), "cache": "computed"}}
+    if models.RESIDUALS.empty:
+        return {"data": [], "meta": {"panel_id": "nowcast_residuals", "row_count": 0, "cache": "artifact"}}
+    rows = models.RESIDUALS.to_dict("records")
+    return {"data": rows, "meta": {"panel_id": "nowcast_residuals",
+                                   "row_count": len(rows), "cache": "artifact"}}
 
 
 @router.get("/model/metrics")

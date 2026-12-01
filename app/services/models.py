@@ -25,6 +25,7 @@ FEATURES = _read("feature_importance.parquet")
 PCA = _read("pca_regions.parquet")
 FORECAST = _read("forecast_national.parquet")
 BACKTEST = _read("backtest.parquet")
+RESIDUALS = _read("residuals.parquet")
 
 WEIGHTS = pd.read_csv(ROOT / "data" / "cpi_weights_2018base_clean.csv")
 GEOJSON_TEXT = (GEO / "ph_regions.geojson").read_text(encoding="utf-8")
