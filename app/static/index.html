@@ -122,112 +122,82 @@
 
     <nav class="tabs" role="tablist" aria-label="Dashboard sections">
       <button class="tab" role="tab" aria-selected="true" data-tab="overview">Overview</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="drivers">Drivers</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="forecast">Forecast and scenarios</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="risk">Above-target risk</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="structure">Regions</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="data">Data and SQL</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="forecast">Forecast</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="details">Details</button>
     </nav>
 
     <section class="panel" id="panel-overview" role="tabpanel">
+      <div class="card">
+        <div class="card-head"><h3>What pushes inflation</h3>
+          <details class="card-more"><summary aria-label="Details for What pushes inflation">ⓘ</summary>
+            <div class="card-more-body">
+              <p>Source: PSA CPI by commodity group, 2018 basket weights.</p>
+              <div class="card-tools"><button class="tool" data-export="treemap">CSV</button></div>
+            </div>
+          </details>
+        </div>
+        <p class="note">Which spending categories add the most to today's inflation rate.</p>
+        <div id="contribChart" class="plot tall"></div>
+        <div class="caption">Each bar is basket share times inflation, in percentage points.</div>
+      </div>
       <div class="grid2">
         <div class="card">
           <div class="card-head"><h3>Overall vs core inflation</h3>
-            <div class="card-tools">
-              <button class="tool" data-sql="headline" data-sql-args='{"start":"START","end":"END"}'>View SQL</button>
-              <button class="tool" data-export="headline">CSV</button>
-              <button class="tool" data-alt="alt-headline">Alt text</button>
-            </div>
+            <details class="card-more"><summary aria-label="Details for Overall vs core inflation">ⓘ</summary>
+              <div class="card-more-body">
+                <p>Source: PSA headline and core CPI, monthly.</p>
+                <div class="card-tools">
+                  <button class="tool" data-sql="headline" data-sql-args='{"start":"START","end":"END"}'>View SQL</button>
+                  <button class="tool" data-export="headline">CSV</button>
+                  <button class="tool" data-alt="alt-headline">Alt text</button>
+                </div>
+              </div>
+            </details>
           </div>
+          <p class="note">How fast prices rise each year; the shaded band is the 2–4% government target.</p>
           <div id="headlineChart" class="plot tall"></div>
           <div class="caption" id="alt-headline" hidden>Line chart of overall and core inflation, January 2018 to October 2026,
             with a shaded 2–4% target band. Headline peaks at 8.7% in January 2023 and 7.8% in October 2026; core is smoother and lags.</div>
         </div>
         <div class="card">
           <div class="card-head"><h3>Inflation calendar</h3>
-            <div class="card-tools">
-              <button class="tool" data-sql="calendar" data-sql-args='{"start":"2018-01-01","end":"2026-10-01"}'>View SQL</button>
-              <button class="tool" data-export="calendar">CSV</button>
-            </div>
+            <details class="card-more"><summary aria-label="Details for Inflation calendar">ⓘ</summary>
+              <div class="card-more-body">
+                <p>Source: PSA headline CPI, monthly.</p>
+                <div class="card-tools">
+                  <button class="tool" data-sql="calendar" data-sql-args='{"start":"2018-01-01","end":"2026-10-01"}'>View SQL</button>
+                  <button class="tool" data-export="calendar">CSV</button>
+                </div>
+              </div>
+            </details>
           </div>
+          <p class="note">Each square is one month: red is hotter than 3%, blue is cooler.</p>
           <div id="calendarChart" class="plot tall"></div>
-          <div class="caption">Year by month, diverging scale centred at 3%. Values at or above 15% are clipped and labelled 15+.</div>
+          <div class="caption">Values at or above 15% are clipped and labelled 15+.</div>
         </div>
       </div>
       <div class="card">
         <div class="card-head"><h3>Selected region vs national</h3>
           <span class="hint" id="focusLabel">Philippines</span></div>
+        <p class="note">Pick a region on the map or the ranked list to compare it with the whole country.</p>
         <div id="focusChart" class="plot"></div>
-      </div>
-      <div class="grid2">
-        <div class="card">
-          <div class="card-head"><h3>Distribution, full sample vs 2018–2026</h3>
-            <div class="card-tools">
-              <button class="tool" data-sql="distribution">View SQL</button>
-              <button class="tool" data-export="distribution">CSV</button>
-            </div>
-          </div>
-          <div id="distChart" class="plot"></div>
-        </div>
-        <div class="card">
-          <div class="card-head"><h3>Long run, 1958–2026</h3>
-            <div class="card-tools">
-              <button class="tool" data-sql="headline" data-sql-args='{"start":"1958-01-01","end":"2026-10-01"}'>View SQL</button>
-            </div>
-          </div>
-          <div id="longChart" class="plot"></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel" id="panel-drivers" role="tabpanel" hidden>
-      <div class="grid2">
-        <div class="card">
-          <div class="card-head"><h3>Spending basket</h3>
-            <div class="card-tools">
-              <button class="tool" data-sql="treemap" data-sql-args='{"date":"MAPDATE"}'>View SQL</button>
-              <button class="tool" data-export="treemap">CSV</button>
-            </div>
-          </div>
-          <div id="treemap" class="plot tall"></div>
-          <div class="caption">Area shows share of the 2018 basket; colour shows latest inflation. <span id="basketSelection">Click a tile to focus a sector.</span></div>
-        </div>
-        <div class="card">
-          <div class="card-head"><h3>What pushes inflation</h3>
-            <div class="card-tools"><button class="tool" data-export="treemap">CSV</button></div>
-          </div>
-          <div id="contribChart" class="plot tall"></div>
-          <div class="caption">Each bar is basket share times inflation, in percentage points.</div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Inflation by sector and month</h3>
-          <div class="card-tools">
-            <button class="tool" data-sql="sector_heatmap" data-sql-args='{"end":"END"}'>View SQL</button>
-            <button class="tool" data-export="sector_heatmap">CSV</button>
-          </div>
-        </div>
-        <div id="sectorHeat" class="plot tall"></div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Each sector over time</h3></div>
-        <div id="sectorSmall" class="mini-grid"></div>
-        <div class="caption">Each panel is one spending category over the last 36 months. Click a panel to select it for the heatmap and table.</div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Spending category details</h3><span class="hint">latest month</span></div>
-        <div class="tablewrap"><table class="data" id="sectorTable"></table></div>
       </div>
     </section>
 
     <section class="panel" id="panel-forecast" role="tabpanel" hidden>
       <div class="card">
         <div class="card-head"><h3>Forecast and what-if scenarios</h3>
-          <div class="card-tools">
-            <button class="tool" id="fcSqlBtn">View SQL</button>
-            <button class="tool" id="fcCsvBtn">CSV</button>
-          </div>
+          <details class="card-more"><summary aria-label="Details for Forecast">ⓘ</summary>
+            <div class="card-more-body">
+              <p>Live SARIMA / Holt-Winters fit on PSA headline CPI.</p>
+              <div class="card-tools">
+                <button class="tool" id="fcSqlBtn">View SQL</button>
+                <button class="tool" id="fcCsvBtn">CSV</button>
+              </div>
+            </div>
+          </details>
         </div>
+        <p class="note">Where inflation is likely headed. Try a price change (for example rice +20%) and press Fit forecast.</p>
         <div class="controls">
           <div><label for="fcModel">Model</label>
             <select id="fcModel"><option value="sarima">SARIMA (seasonal model)</option><option value="ets">ETS / Holt-Winters (trend + season)</option><option value="both">Both</option></select></div>
@@ -248,96 +218,125 @@
 { "model": "sarima|ets|both", "horizon": 6..36,
   "shock_node": "COICOP", "shock_pct": -60..60, "shock_start": 1..36 }</pre></div>
       </div>
-      <div class="grid2">
-        <div class="card">
-          <div class="card-head"><h3>Published backtest</h3></div>
-          <div class="tablewrap"><table class="data" id="backtestTable"></table></div>
-        </div>
-        <div class="card">
-          <div class="card-head"><h3>Fold-level interpretation</h3></div>
-          <div class="caption">
-            Stable period (Nov 2024–Oct 2025): Holt-Winters has the smaller average miss, 0.84 vs 1.16 pp.
-            Surge period (Nov 2025–Oct 2026): SARIMA degrades less, 3.03 vs 4.10 pp average miss.
-            A single blended accuracy would hide this regime dependence, so both folds stay visible.
-            MAPE is inflated near zero and is shown for completeness only.
-          </div>
-        </div>
-      </div>
     </section>
 
-    <section class="panel" id="panel-risk" role="tabpanel" hidden>
-      <div class="grid2">
-        <div class="card">
-          <div class="card-head"><h3>Above-target risk model</h3>
-            <div class="card-tools"><button class="tool" id="rocSqlBtn">View SQL</button></div>
-          </div>
-          <div id="rocChart" class="plot"></div>
-          <div class="caption">Chance of inflation above 4% next month. AUC (ranking) 0.940, AP (precision) 0.979, 198 test cases. Cut-off-dependent scores are inflated by the 2026 surge.</div>
-        </div>
-        <div class="card">
-          <div class="card-head"><h3>Cut-off explorer</h3></div>
-          <div class="controls">
-            <div><label for="thrSlider">Cut-off probability <span id="thrVal">0.50</span></label>
-              <input id="thrSlider" type="range" min="0.05" max="0.95" step="0.01" value="0.5"></div>
-          </div>
-          <div class="kpis" id="thrKpis"></div>
-          <div class="tablewrap"><table class="data" id="confusionTable"></table></div>
-          <div class="sql-drawer" id="rocSql"><div class="meta">POST /api/classifier/threshold, stored probabilities</div>
-            <pre>POST /api/classifier/threshold { "threshold": 0.50 }</pre></div>
-        </div>
-      </div>
-      <div class="grid2">
-        <div class="card">
-          <div class="card-head"><h3>What drives the model</h3></div>
-          <div id="shapBar" class="plot"></div>
-        </div>
-        <div class="card">
-          <div class="card-head"><h3>What drives each prediction</h3></div>
-          <div id="shapSwarm" class="plot"></div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Why this prediction</h3>
-          <span class="hint" id="shapLocalLabel">click a point above</span></div>
-        <div id="shapLocal" class="plot tall"></div>
-        <div class="caption">Step-by-step contributions for one region-month; the bars add up to the model estimate.</div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>SARIMA forecast errors</h3>
-          <div class="card-tools"><button class="tool" id="resSqlBtn">View SQL</button></div>
-        </div>
-        <div id="residChart" class="plot"></div>
-        <div class="caption">Difference between actual and fitted values for the SARIMA model; grey lines mark ±2 standard errors.</div>
-      </div>
-    </section>
+    <section class="panel" id="panel-details" role="tabpanel" hidden>
+      <p class="note details-intro">Extra material for analysts. Open any section to see it.</p>
 
-    <section class="panel" id="panel-structure" role="tabpanel" hidden>
-      <div class="grid2">
-        <div class="card">
-          <div class="card-head"><h3>Regional grouping (PCA)</h3>
-            <div class="card-tools">
-              <button class="tool" data-sql="pca">View SQL</button>
-              <button class="tool" data-export="region_table">CSV</button>
+      <details class="section">
+        <summary>Risk of inflation above 4%</summary>
+        <div class="grid2">
+          <div class="card">
+            <div class="card-head"><h3>Above-target risk model</h3>
+              <details class="card-more"><summary aria-label="Details for risk model">ⓘ</summary>
+                <div class="card-more-body">
+                  <p>Gradient-boosted classifier, stored test-set probabilities.</p>
+                  <div class="card-tools"><button class="tool" id="rocSqlBtn">View SQL</button></div>
+                </div>
+              </details>
             </div>
+            <p class="note">How well the model separates months above 4% from the rest; a curve hugging the top-left is better.</p>
+            <div id="rocChart" class="plot"></div>
+            <div class="caption">AUC (ranking) 0.940, AP (precision) 0.979, 198 test cases. Cut-off-dependent scores are inflated by the 2026 surge.</div>
           </div>
-          <div id="pcaChart" class="plot tall"></div>
-          <div class="caption">Component 1 captures inflation level (29.9% of differences); component 2 captures timing (20.4%). Size shows volatility, colour shows latest inflation. Click a point to select the region.</div>
+          <div class="card">
+            <div class="card-head"><h3>Cut-off explorer</h3></div>
+            <p class="note">Move the slider to see how many warnings would be right or wrong at each cut-off.</p>
+            <div class="controls">
+              <div><label for="thrSlider">Cut-off probability <span id="thrVal">0.50</span></label>
+                <input id="thrSlider" type="range" min="0.05" max="0.95" step="0.01" value="0.5"></div>
+            </div>
+            <div class="kpis" id="thrKpis"></div>
+            <div class="tablewrap"><table class="data" id="confusionTable"></table></div>
+            <div class="sql-drawer" id="rocSql"><div class="meta">POST /api/classifier/threshold, stored probabilities</div>
+              <pre>POST /api/classifier/threshold { "threshold": 0.50 }</pre></div>
+          </div>
+        </div>
+      </details>
+
+      <details class="section">
+        <summary>Why the model predicts what it does (SHAP)</summary>
+        <div class="grid2">
+          <div class="card">
+            <div class="card-head"><h3>What drives the model</h3></div>
+            <p class="note">Inputs ranked by how much they move the prediction overall.</p>
+            <div id="shapBar" class="plot"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>What drives each prediction</h3></div>
+            <p class="note">Each dot is one region-month; click one to explain it below.</p>
+            <div id="shapSwarm" class="plot"></div>
+          </div>
         </div>
         <div class="card">
-          <div class="card-head"><h3>Regional table</h3><span class="hint">click a row to select</span></div>
-          <div class="tablewrap"><table class="data" id="regionTable"></table></div>
+          <div class="card-head"><h3>Why this prediction</h3>
+            <span class="hint" id="shapLocalLabel">click a point above</span></div>
+          <p class="note">Step-by-step contributions for one region-month; the bars add up to the model estimate.</p>
+          <div id="shapLocal" class="plot tall"></div>
         </div>
-      </div>
-    </section>
+      </details>
 
-    <section class="panel" id="panel-data" role="tabpanel" hidden>
-      <div class="grid2">
+      <details class="section">
+        <summary>Model accuracy</summary>
+        <div class="card">
+          <div class="card-head"><h3>SARIMA forecast errors</h3>
+            <details class="card-more"><summary aria-label="Details for SARIMA errors">ⓘ</summary>
+              <div class="card-more-body">
+                <p>In-sample residuals of the SARIMA fit.</p>
+                <div class="card-tools"><button class="tool" id="resSqlBtn">View SQL</button></div>
+              </div>
+            </details>
+          </div>
+          <p class="note">Gap between actual and fitted inflation; points outside the grey lines (±2 standard errors) are unusual misses.</p>
+          <div id="residChart" class="plot"></div>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <div class="card-head"><h3>Published backtest</h3></div>
+            <p class="note">Average forecast miss in percentage points for two test years.</p>
+            <div class="tablewrap"><table class="data" id="backtestTable"></table></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Model metrics</h3></div>
+            <p class="note">Summary scores for every model in the app.</p>
+            <div class="tablewrap"><table class="data" id="metricsTable"></table></div>
+            <div class="caption">Data vintage 2026-11-05. Raw PSA tables remain the property of the Philippine Statistics Authority.</div>
+          </div>
+        </div>
+      </details>
+
+      <details class="section">
+        <summary>Spending categories</summary>
+        <div class="card">
+          <div class="card-head"><h3>Spending category details</h3><span class="hint">latest month</span></div>
+          <p class="note">Basket share and latest inflation for each spending category.</p>
+          <div class="tablewrap"><table class="data" id="sectorTable"></table></div>
+        </div>
+      </details>
+
+      <details class="section">
+        <summary>Long run, 1958–2026</summary>
+        <div class="card">
+          <div class="card-head"><h3>Long run, 1958–2026</h3>
+            <details class="card-more"><summary aria-label="Details for Long run">ⓘ</summary>
+              <div class="card-more-body">
+                <p>Source: PSA headline CPI, full history.</p>
+                <div class="card-tools">
+                  <button class="tool" data-sql="headline" data-sql-args='{"start":"1958-01-01","end":"2026-10-01"}'>View SQL</button>
+                </div>
+              </div>
+            </details>
+          </div>
+          <p class="note">Nearly seven decades of inflation, to put today's rate in context.</p>
+          <div id="longChart" class="plot"></div>
+        </div>
+      </details>
+
+      <details class="section">
+        <summary>Data and SQL</summary>
         <div class="card">
           <div class="card-head"><h3>Data tables and queries</h3></div>
-          <div class="caption">
-            Data tables: linked tables stored in Parquet and queried in memory with DuckDB.
-            Every panel has a SQL drawer and a CSV export. All responses are summary rows, always fewer than 1,000.
-          </div>
+          <p class="note">Linked tables stored in Parquet and queried in memory with DuckDB. Every chart's ⓘ menu has its SQL; all responses are summary rows, always fewer than 1,000.</p>
           <div class="controls">
             <button class="btn" data-export="headline">Inflation CSV</button>
             <button class="btn" data-export="region_table">Region table CSV</button>
@@ -345,19 +344,28 @@
             <button class="btn" id="reloadBtn">Reload data</button>
           </div>
           <div class="sql-drawer open" id="dataSql"><div class="meta">/api/sql/{panel_id}</div>
-            <pre id="dataSqlText">Select "View SQL" on any panel, or load one here:
+            <pre id="dataSqlText">Select "View SQL" in any chart's ⓘ menu, or load one here:
 GET /api/sql/map</pre></div>
         </div>
+      </details>
+
+      <details class="section">
+        <summary>Glossary</summary>
         <div class="card">
-          <div class="card-head"><h3>Model metrics</h3></div>
-          <div class="tablewrap"><table class="data" id="metricsTable"></table></div>
-          <div class="caption">Data vintage 2026-11-05. Raw PSA tables remain the property of the Philippine Statistics Authority.</div>
+          <dl class="glossary">
+            <dt>CPI (Consumer Price Index)</dt>
+            <dd>The average price of a fixed basket of goods and services households buy. Inflation is how much the CPI rose compared with the same month a year earlier.</dd>
+            <dt>Core inflation</dt>
+            <dd>Inflation without the most volatile items (some food and energy), so it shows the underlying trend.</dd>
+            <dt>Base year (2018)</dt>
+            <dd>The year whose spending pattern sets the basket weights; prices are indexed so 2018 = 100.</dd>
+            <dt>Percentage points (pp)</dt>
+            <dd>The plain difference between two rates, e.g. 5% minus 3% is 2 pp.</dd>
+            <dt>2–4% target</dt>
+            <dd>The inflation range the government and central bank aim to keep prices within.</dd>
+          </dl>
         </div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Region detail</h3><span class="hint">latest month, all 18 mapped regions</span></div>
-        <div class="tablewrap"><table class="data" id="dataRegionTable"></table></div>
-      </div>
+      </details>
     </section>
   </main>
 </div>

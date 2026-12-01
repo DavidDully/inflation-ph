@@ -1,27 +1,10 @@
-/* Data & SQL: region table, metrics, SQL drawers, exports. */
+/* Data & SQL: metrics, SQL drawers, exports. */
 import { get } from "../api.js";
-import { setState } from "../store.js";
 import { $ } from "./common.js";
 
-export async function renderData(state) {
-  const regions = (await get("/table/geolocations")).data;
-  drawRegionTable(regions, state);
-  const metrics = (await get("/model/metrics")).data;
-  drawMetrics(metrics);
-}
-
-function drawRegionTable(rows, state) {
-  const table = $("#dataRegionTable");
-  table.innerHTML =
-    "<tr><th>Rank</th><th>Region</th><th>Inflation (year-on-year)</th><th>Previous month</th><th>Change vs prior</th><th>Status</th></tr>" +
-    rows.map((r) => `<tr data-id="${r.region}" style="${state.region === r.region ? "background:var(--teal-soft)" : ""}">` +
-      `<td>${r.rank}</td><td class="name">${r.region}</td>` +
-      `<td>${r.infl.toFixed(1)}%</td><td>${r.prev == null ? "—" : r.prev.toFixed(1) + "%"}</td>` +
-      `<td>${r.mom_change == null ? "—" : (r.mom_change >= 0 ? "+" : "") + r.mom_change.toFixed(1)}</td>` +
-      `<td>${r.infl > 4 ? "Above 4%" : "Within band"}</td></tr>`).join("");
-  table.querySelectorAll("tr[data-id]").forEach((tr) => {
-    tr.addEventListener("click", () => setState({ region: tr.dataset.id }));
-  });
+export async function renderData() {
+  if (!document.getElementById("metricsTable")) return;
+  drawMetrics((await get("/model/metrics")).data);
 }
 
 function drawMetrics(m) {

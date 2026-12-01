@@ -1,4 +1,4 @@
-/* Overview panels: headline vs core, calendar, distribution, long run, focus line. */
+/* Overview panels: headline vs core, calendar, long run, focus line. */
 import { get } from "../api.js";
 import { setState } from "../store.js";
 import { C, baseLayout, config, $, empty, monthLabel } from "./common.js";
@@ -12,15 +12,13 @@ export async function renderOverview(state) {
   }
   const rows = national.rows || [];
 
-  drawHeadline(rows);
-  const calendar = (await get("/calendar", range)).data;
-  drawCalendar(calendar);
-  const dist = (await get("/distribution")).data;
-  drawDistribution(dist);
-  const long = (await get("/series/headline", { start: "1958-01-01", end: "2026-10-01" })).data;
-  drawLong(long);
+  if (document.getElementById("headlineChart")) drawHeadline(rows);
+  if (document.getElementById("calendarChart")) drawCalendar((await get("/calendar", range)).data);
+  if (document.getElementById("longChart")) {
+    drawLong((await get("/series/headline", { start: "1958-01-01", end: "2026-10-01" })).data);
+  }
   bindFocusClicks();
-  await drawFocus(state);
+  await drawFocus(state, rows);
 }
 
 function focusFromDate(value) {
@@ -94,18 +92,6 @@ function drawCalendar(rows) {
   }), config);
 }
 
-function drawDistribution(rows) {
-  const full = rows.filter((r) => r.sample === "full");
-  const recent = rows.filter((r) => r.sample === "recent");
-  Plotly.react("distChart", [
-    { x: full.map((r) => r.bin_start), y: full.map((r) => r.n), type: "bar",
-      name: "1958–2026", marker: { color: C.tealSoft } },
-    { x: recent.map((r) => r.bin_start), y: recent.map((r) => r.n), type: "bar",
-      name: "2018–2026", marker: { color: C.vermilion }, opacity: 0.85 },
-  ], baseLayout({ barmode: "overlay", xaxis: { title: "Inflation (%)", gridcolor: C.line },
-    yaxis: { title: "Months", gridcolor: C.line } }), config);
-}
-
 function drawLong(rows) {
   Plotly.react("longChart", [{
     x: rows.map((r) => r.date), y: rows.map((r) => r.headline), type: "scatter",
@@ -115,8 +101,8 @@ function drawLong(rows) {
   }], baseLayout({ yaxis: { title: "Inflation (%)", gridcolor: C.line }, margin: { l: 44, r: 12, t: 8, b: 30 } }), config);
 }
 
-async function drawFocus(state) {
-  const nat = (await get("/series/headline", { start: state.start, end: state.end })).data;
+async function drawFocus(state, nat) {
+  if (!document.getElementById("focusChart")) return;
   const traces = [{
     x: nat.map((r) => r.date), y: nat.map((r) => r.headline), type: "scatter",
     mode: "lines", name: "Philippines", line: { color: C.muted, width: 1.4, dash: "dot" },
