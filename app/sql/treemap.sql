@@ -7,7 +7,8 @@ WITH latest AS (
 )
 SELECT s.code, s.name, s.weight_pct,
        i.inflation_yoy_pct AS value,
-       s.weight_pct * i.inflation_yoy_pct AS contribution
+       -- percentage points: share (%) x inflation (%) / 100, so the bars sum to headline
+       s.weight_pct * i.inflation_yoy_pct / 100.0 AS contribution
 FROM s
 LEFT JOIN fact_inflation i
   ON i.commodity_code = s.code

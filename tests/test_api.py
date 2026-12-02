@@ -63,6 +63,10 @@ def test_map_and_tables():
 def test_drivers_and_calendar():
     tr = get("/api/drivers/treemap", date="2026-10-01")["data"]
     assert len(tr) == 13
+    # contributions are in percentage points and add up to roughly the headline rate
+    total = sum(r["contribution"] or 0 for r in tr)
+    headline = get("/api/kpis", end="2026-10-01")["data"][0]["headline"]
+    assert abs(total - headline) < 0.5
     heat = get("/api/drivers/heatmap", end="2026-10-01")["data"]
     assert len(heat) < 1000
     cal = get("/api/calendar", start="2018-01-01", end="2026-10-01")["data"]
