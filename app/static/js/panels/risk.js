@@ -1,6 +1,6 @@
 /* Risk tab: ROC/PR, live threshold explorer, SHAP, residuals. */
 import { get, post } from "../api.js";
-import { C, baseLayout, config, $ } from "./common.js";
+import { C, PAL, baseLayout, config, colorbar, featureLabel, narrow, $ } from "./common.js";
 
 let curves = null;
 
@@ -42,8 +42,8 @@ function drawCurves(c) {
       mode: "lines", name: `Precision–recall`, line: { color: C.vermilion, width: 2 },
       yaxis: "y2" },
   ], baseLayout({
-    xaxis: { title: "False alarms / rises caught", gridcolor: C.line },
-    yaxis: { title: "Share of rises caught", gridcolor: C.line, range: [0, 1.02] },
+    xaxis: { title: "False alarms / rises caught" },
+    yaxis: { title: "Share of rises caught", range: [0, 1.02] },
     yaxis2: { title: "Share of alarms correct", overlaying: "y", side: "right", range: [0, 1.02], showgrid: false },
     margin: { l: 48, r: 52, t: 10, b: 36 },
   }), config);
@@ -69,48 +69,70 @@ function drawShapBar(rows) {
   const sorted = [...rows].sort((a, b) => a.mean_abs_shap - b.mean_abs_shap);
   Plotly.react("shapBar", [{
     type: "bar", orientation: "h", x: sorted.map((r) => r.mean_abs_shap),
-    y: sorted.map((r) => r.feature), marker: { color: C.teal },
-    hovertemplate: "%{y} · %{x:.3f}<extra></extra>",
-  }], baseLayout({ margin: { l: 76, r: 18, t: 6, b: 32 },
-    xaxis: { title: "Average impact (pp)", gridcolor: C.line } }), config);
+    y: sorted.map((r) => featureLabel(r.feature)), marker: { color: C.teal },
+    hovertemplate: "%{y}: %{x:.3f} pp<extra></extra>",
+  }], baseLayout({ margin: { l: 8, r: 18, t: 6, b: 32 },
+    yaxis: { gridcolor: "rgba(0,0,0,0)" },
+    xaxis: { title: "Average impact (pp)" } }), config);
 }
 
 function drawSwarm(rows) {
   const features = [...new Set(rows.map((r) => r.feature))];
   const traces = features.map((f) => {
     const sub = rows.filter((r) => r.feature === f);
+    // Colour is relative within each input (low → high), as inputs have different units.
+    const vs = sub.map((r) => r.feature_value);
+    const lo = Math.min(...vs), hi = Math.max(...vs);
     return {
-      type: "scatter", mode: "markers", name: f,
-      x: sub.map((r) => r.shap_value), y: sub.map(() => f),
-      customdata: sub.map((r) => [String(r.date).slice(0, 10), r.geolocation]),
+      type: "scatter", mode: "markers", name: featureLabel(f),
+      x: sub.map((r) => r.shap_value), y: sub.map(() => featureLabel(f)),
+      customdata: sub.map((r) => [String(r.date).slice(0, 10), r.geolocation, r.feature_value]),
       marker: {
-        size: 4,
-        color: sub.map((r) => r.feature_value),
-        colorscale: "RdYlBu", showscale: f === features[0],
-        colorbar: f === features[0] ? { title: "value", thickness: 8, len: 0.6 } : undefined,
-        opacity: 0.7,
+        size: 6,
+        color: vs.map((v) => (hi > lo ? (v - lo) / (hi - lo) : 0.5)), cmin: 0, cmax: 1,
+        colorscale: [[0, PAL.cool], [0.5, PAL.neutral], [1, PAL.hot]], showscale: f === features[0],
+        colorbar: f === features[0] ? colorbar({ title: { text: "Input value", side: "top" }, tickvals: [0, 1], ticktext: ["low", "high"], len: 0.6 }) : undefined,
+        opacity: 0.85, line: { width: 0.5, color: "rgba(20,32,31,0.35)" },
       },
-      hovertemplate: `${f} · impact %{x:.3f}<extra></extra>`,
+      hovertemplate: `${featureLabel(f)} = %{customdata[2]:.2f}<br>impact %{x:+.3f} pp<br>%{customdata[1]}, %{customdata[0]}<extra></extra>`,
     };
   });
   Plotly.react("shapSwarm", traces, baseLayout({
-    showlegend: false, margin: { l: 76, r: 14, t: 6, b: 32 },
-    xaxis: { title: "Impact on prediction (pp)", gridcolor: C.line, zeroline: true, zerolinecolor: C.line },
+    showlegend: false, margin: { l: 8, r: 14, t: 6, b: 32 },
+    yaxis: { gridcolor: "rgba(0,0,0,0)" },
+    xaxis: { title: "Impact on prediction (pp)", zeroline: true, zerolinecolor: C.muted },
   }), config);
 
   const el = document.getElementById("shapSwarm");
   if (!el._localBound) {
-    el.on("plotly_click", async (ev) => {
-      const p = ev.points?.[0];
-      const cd = p?.customdata;
+    el.on("plotly_click", (ev) => {
+      const cd = ev.points?.[0]?.customdata;
       if (!Array.isArray(cd) || cd.length < 2) return;
       const [date, region] = cd;
-      $("#shapLocalLabel").textContent = `${region}, ${date}`;
-      const body = await get("/nowcast/shap/local", { region, date });
-      drawWaterfall(body);
+      showLocal(region, date);
     });
     el._localBound = true;
   }
+  // Never leave "Why this prediction" empty: explain the latest region-month in the sample
+  // until the user clicks a dot.
+  if (!localShown && rows.length) {
+    const latest = rows.reduce((a, r) => (String(r.date) > String(a.date) ? r : a), rows[0]);
+    showLocal(latest.geolocation, String(latest.date).slice(0, 10), true);
+  }
+}
+
+let localShown = false;
+let localSeq = 0;
+async function showLocal(region, date, example = false) {
+  const seq = ++localSeq; // a later click wins over a slower earlier request
+  localShown = true;
+  const body = await get("/nowcast/shap/local", { region, date });
+  if (seq !== localSeq) return;
+  const when = new Date(`${date}T00:00:00`).toLocaleString("en", { month: "short", year: "numeric" });
+  $("#shapLocalLabel").textContent = example
+    ? `Example: ${region}, ${when}. Click any dot above to change`
+    : `${region}, ${when}`;
+  drawWaterfall(body);
 }
 
 function drawWaterfall(body) {
@@ -122,18 +144,27 @@ function drawWaterfall(body) {
   const rows = [...data].sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
   const base = body.base ?? 0;
   const pred = body.prediction ?? base + rows.reduce((a, r) => a + r.contribution, 0);
+  const labels = ["Base (average)", ...rows.map((r) => `${featureLabel(r.feature)} = ${(+r.value).toFixed(2)}`), "Prediction"];
+  const values = [base, ...rows.map((r) => r.contribution), pred];
+  // Phones: run the steps top-to-bottom so the long labels sit on the left, one per row.
+  const flip = narrow();
   Plotly.react("shapLocal", [{
-    type: "waterfall", orientation: "v",
+    type: "waterfall", orientation: flip ? "h" : "v",
     measure: ["absolute", ...rows.map(() => "relative"), "total"],
-    x: ["Base", ...rows.map((r) => `${r.feature} = ${(+r.value).toFixed(2)}`), "Prediction"],
-    y: [base, ...rows.map((r) => r.contribution), pred],
-    increasing: { marker: { color: C.vermilion } },
-    decreasing: { marker: { color: C.teal } },
+    ...(flip ? { y: labels, x: values } : { x: labels, y: values }),
+    increasing: { marker: { color: PAL.hot } },
+    decreasing: { marker: { color: PAL.cool } },
     totals: { marker: { color: C.graphite } },
-    hovertemplate: "%{x}<br>%{y:+.3f} pp<extra></extra>",
-  }], baseLayout({
+    connector: { line: { color: C.line } },
+    hovertemplate: (flip ? "%{y}" : "%{x}") + "<br>%{delta:+.2f} pp → %{final:.2f}%<extra></extra>",
+  }], baseLayout(flip ? {
+    margin: { l: 8, r: 12, t: 8, b: 40 },
+    yaxis: { autorange: "reversed", gridcolor: "rgba(0,0,0,0)" },
+    xaxis: { title: "Inflation (%)" },
+  } : {
     margin: { l: 48, r: 12, t: 8, b: 70 },
-    yaxis: { title: "Next-month inflation (pp)", gridcolor: C.line },
+    yaxis: { title: "Next-month inflation (%)" },
+    xaxis: { tickangle: -30, gridcolor: "rgba(0,0,0,0)" },
   }), config);
 }
 
@@ -146,7 +177,7 @@ function drawResiduals(rows) {
     hovertemplate: "%{x} · %{y:.3f}<extra></extra>",
   }], baseLayout({
     margin: { l: 48, r: 18, t: 8, b: 34 },
-    yaxis: { title: "log-price error", gridcolor: C.line },
+    yaxis: { title: "log-price error" },
     shapes: [2 * sd, -2 * sd].map((y) => ({
       type: "line", xref: "paper", x0: 0, x1: 1, y0: y, y1: y,
       line: { color: C.amber, width: 1, dash: "dot" },
