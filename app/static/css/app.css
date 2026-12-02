@@ -55,9 +55,10 @@ code, pre, kbd { font-family: var(--font-mono); }
 body.sliding { overflow-x: hidden; }
 .landing-map { position: absolute; inset: 0; }
 .landing-title { position: absolute; z-index: 2; top: clamp(24px, 6vh, 64px); left: clamp(20px, 5vw, 72px);
-  margin: 0; max-width: 11ch; font-family: var(--font-display); font-weight: 700;
+  margin: 0; max-width: 14ch; font-family: var(--font-display); font-weight: 700;
   font-size: var(--fs-display); line-height: 1.02; letter-spacing: -0.02em;
   color: var(--paper); pointer-events: none; }
+.landing-sub { display: block; margin-top: 10px; font-size: var(--fs-20); font-weight: 400; letter-spacing: 0; line-height: 1.3; color: #c9d8d1; max-width: 22ch; }
 .landing .landing-go { position: absolute; z-index: 2; left: clamp(20px, 5vw, 72px); bottom: clamp(24px, 7vh, 72px);
   padding: 14px 26px; font-size: var(--fs-16); font-weight: 500; background: var(--paper); color: var(--ink);
   border: 0; border-radius: 999px; cursor: pointer; }
@@ -117,7 +118,8 @@ body.sliding { overflow-x: hidden; }
 .rail { background: var(--deep); color: #eef2ea; padding: 22px 20px 28px; position: sticky;
   top: 0; height: 100vh; overflow-y: auto; }
 .rail h1 { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-28); line-height: 1.1;
-  margin: 6px 0 4px; letter-spacing: -0.01em; }
+  margin: 6px 0 2px; letter-spacing: -0.01em; }
+.rail-sub { margin: 0 0 6px; font-size: var(--fs-12); color: #9db4ad; }
 .rail label { display: block; font-size: var(--fs-12); font-weight: 500;
   color: #9db4ad; margin: 14px 0 5px; }
 .rail select, .rail input { width: 100%; background: #173d39; color: #eef2ea; border: 1px solid #2c5b54;
@@ -349,6 +351,7 @@ td.push .dbar span { display: block; height: 100%; }
 /* Keep the sidebar down to ~900px; stack the map and ranking first, then the two-up charts. */
 @media (max-width: 1200px) {
   .app { grid-template-columns: 260px minmax(0, 1fr); }
+  .rail .range:has(input[type="month"]) { grid-template-columns: minmax(0, 1fr); }
   .main { padding: 16px 18px 36px; }
   .hero-grid { grid-template-columns: minmax(0, 1fr); }
   .rank { columns: 2; column-gap: 0; }
@@ -362,6 +365,7 @@ td.push .dbar span { display: block; height: 100%; }
 }
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; }
+  .rail .range:has(input[type="month"]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .rail { position: relative; height: auto; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi { border-top: 1px solid var(--line); }
