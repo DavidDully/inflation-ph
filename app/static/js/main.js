@@ -542,7 +542,7 @@ function drawLegend(box, mom) {
 }
 const GLOSS = {
   yoy: "Year-on-year: how much prices rose compared with the same month a year earlier.",
-  cpi: "Consumer Price Index (CPI): the average price of a fixed basket of goods and services households buy, indexed so 2018 = 100.",
+  cpi: "Consumer Price Index (CPI): the price of a fixed basket of goods and services households buy, set to 100 in 2018. It is an index, not pesos: e.g. 140 means a basket that cost ₱100 in 2018 now costs about ₱140.",
   core: "Core inflation: inflation without the most volatile items (some food and energy), so it shows the underlying trend.",
   pp: "Percentage points (pp): the plain difference between two rates, e.g. 5% minus 3% is 2 pp.",
   next: "Model estimate of next month's year-on-year inflation. Not an official projection.",
@@ -558,7 +558,9 @@ function renderKpis(k) {
   const cards = [
     [`Inflation (${term("year-on-year", "yoy")})`, api.pct(k.headline),
       delta == null ? "—" : `${delta >= 0 ? "+" : "−"}${Math.abs(delta).toFixed(2)} ${term("pp", "pp")} vs prior month`, hot(k.headline)],
-    [term("Consumer price index", "cpi"), api.money(k.cpi), "2018 = 100", ""],
+    // An index, not pesos: shown as "what ₱100 of 2018 spending costs now" for non-technical readers.
+    [term("Consumer price index", "cpi"), api.money(k.cpi),
+      k.cpi == null ? "2018 = 100" : `₱100 of 2018 purchases now costs ₱${Number(k.cpi).toFixed(2)}`, ""],
     [term("Core inflation", "core"), api.pct(k.core), coreMeta, hot(k.core)],
     [term("Next-month estimate", "next"), api.pct(k.nowcast_next),
       regional ? "regional model" : "national model, published forecast", hot(k.nowcast_next)],
