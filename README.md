@@ -20,12 +20,14 @@ every panel. Built for the MIT 118 group project (Saint Louis University, Baguio
 ## Quick start
 
 ```bash
+git lfs install && git lfs pull   # fetch the Parquet data files (stored with Git LFS)
 python -m pip install -r requirements.txt
 uvicorn app.main:app --reload --port 7860
 ```
 
 Open <http://localhost:7860>. The committed warehouse and model artifacts make the
-app start without a build step.
+app start without a build step. Without `git lfs pull`, Parquet files such as
+`data/models/residuals.parquet` are small LFS pointer files and the app fails to start.
 
 ## Tests
 
