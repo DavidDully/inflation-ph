@@ -58,7 +58,7 @@ body.sliding { overflow-x: hidden; }
   margin: 0; max-width: 14ch; font-family: var(--font-display); font-weight: 700;
   font-size: var(--fs-display); line-height: 1.02; letter-spacing: -0.02em;
   color: var(--paper); pointer-events: none; }
-.landing-sub { display: block; margin-top: 10px; font-size: var(--fs-20); font-weight: 400; letter-spacing: 0; line-height: 1.3; color: #c9d8d1; max-width: 22ch; }
+.landing-sub { display: block; margin-top: 10px; font-size: var(--fs-20); font-weight: 400; letter-spacing: 0; line-height: 1.3; color: #c9d8d1; max-width: 30ch; text-wrap: balance; }
 .landing .landing-go { position: absolute; z-index: 2; left: clamp(20px, 5vw, 72px); bottom: clamp(24px, 7vh, 72px);
   padding: 14px 26px; font-size: var(--fs-16); font-weight: 500; background: var(--paper); color: var(--ink);
   border: 0; border-radius: 999px; cursor: pointer; }
