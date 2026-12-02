@@ -3,7 +3,7 @@ import { initStore, state, setState, subscribe, clearRegion } from "./store.js";
 import * as api from "./api.js";
 import { lastMeta } from "./api.js";
 import { PHMap } from "./map3d.js";
-import { C, $, $$, monthLabel, csvDownload } from "./panels/common.js";
+import { C, PAL, SCALES, FONT, cssRamp, sectorLabel, $, $$, monthLabel } from "./panels/common.js";
 import { renderOverview } from "./panels/overview.js";
 import { run as runForecast, initForecast } from "./panels/forecast.js";
 import { renderDrivers, highlightSector } from "./panels/drivers.js";
@@ -120,7 +120,7 @@ function fillSelects() {
   meta.sectors.forEach((s) => {
     const o = document.createElement("option");
     o.value = s.code;
-    o.textContent = `${s.code} – ${s.name}`;
+    o.textContent = sectorLabel(s.code, s.name);
     sector.appendChild(o);
   });
   sector.value = state.sector || "";
@@ -149,6 +149,7 @@ async function initMap() {
   geoP ??= fetch("/map-data").then((r) => r.json());
   const geojson = await geoP;
   map = new PHMap($("#map3d"), {
+    flat: true, wheelGuard: true,
     onSelect: (id) => setState({ region: id }),
     onClear: () => clearRegion(),
     onHover: (row) => showTip($("#mapTip"), row),
@@ -201,11 +202,11 @@ async function showLandingCard(id) {
 }
 
 const small = () => matchMedia("(max-width: 720px)").matches;
-const dark = { paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: { family: "IBM Plex Sans, sans-serif", color: "#eef2ea" } };
+const dark = { paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: { family: FONT, size: 12, color: "#eef2ea" },
+  hoverlabel: { font: { family: FONT, size: 13 } } };
 
 // Both donuts use the latest month's top four sectors so colours mean the same thing side by side.
 function drawPies(latest, past, year) {
-  const sentence = (s) => s.charAt(0) + s.slice(1).toLowerCase();
   // Pie slices must be positive, so sectors pulling prices down are left out.
   const top = latest.filter((r) => r.contribution > 0).slice(0, 4).map((r) => r.code);
   const bucket = (rows) => {
@@ -213,10 +214,10 @@ function drawPies(latest, past, year) {
     const rest = rows.filter((r) => !top.includes(r.code)).reduce((s, r) => s + Math.max(r.contribution ?? 0, 0), 0);
     return top.map((c) => by.get(c) ?? 0).concat(rest);
   };
-  const labels = top.map((c) => sentence(latest.find((r) => r.code === c).name)).concat("Everything else");
+  const labels = top.map((c) => sectorLabel(c, latest.find((r) => r.code === c).name)).concat("Everything else");
   const pie = (values, x) => ({
     type: "pie", hole: 0.62, labels, values, sort: false, textinfo: "none", domain: { x, y: [0, 1] },
-    marker: { colors: [C.teal, C.amber, C.vermilion, C.tealSoft, "#6a7573"], line: { color: "#0b1f1d", width: 2 } },
+    marker: { colors: [C.tealSoft, C.amber, "#7fa6c6", "#d8c9a3", "#6a7573"], line: { color: "#0b1f1d", width: 2 } },
     hovertemplate: "%{label}: %{percent}<extra></extra>",
   });
   const a = bucket(latest), b = bucket(past);
@@ -237,19 +238,32 @@ function drawTrend(rows) {
     line: { color: C.teal, width: 2 }, hovertemplate: "%{x|%b %Y}: %{y:.1f}%<extra></extra>",
   }], {
     ...dark, height: small() ? 120 : 170, margin: { t: 6, b: 24, l: 32, r: 8 },
-    xaxis: { showgrid: false, tickfont: { size: 11 } },
-    yaxis: { ticksuffix: "%", gridcolor: "rgba(238,242,234,0.12)", zeroline: false, tickfont: { size: 11 } },
+    xaxis: { showgrid: false, tickfont: { family: FONT, size: 12 } },
+    yaxis: { ticksuffix: "%", gridcolor: "rgba(238,242,234,0.12)", zeroline: false, tickfont: { family: FONT, size: 12 } },
     // The 2–4% target band, so a reader sees at a glance when inflation ran hot.
     shapes: [{ type: "rect", xref: "paper", x0: 0, x1: 1, y0: 2, y1: 4, fillcolor: "rgba(238,242,234,0.08)", line: { width: 0 }, layer: "below" }],
   }, { displayModeBar: false, responsive: true });
   motion.revealPanel(box);
 }
 
+const regionName = (id) => meta?.regions.find((r) => r.geo_id === id)?.display_name ?? id;
+const shortName = (id) => meta?.regions.find((r) => r.geo_id === id)?.short_code ?? id;
+const isMom = () => state.metric === "mom";
+// "+0.6 pp" for the change in the inflation rate, "7.8%" for year-on-year inflation.
+const fmtMeasure = (v, mom = isMom()) => (v == null ? "—" : mom ? `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} pp` : `${v.toFixed(1)}%`);
+const measureName = (mom = isMom()) => (mom ? "Change in inflation since last month" : "Inflation (year-on-year)");
+
 function showTip(tip, row) {
   if (!row) { tip.style.opacity = 0; return; }
-  const status = row.value > 4 ? "above the 4% target" : "within target";
-  tip.innerHTML = `<b>${row.id}</b><br>Inflation ${api.money(row.value)}%, rank ${row.rank}<br>` +
-    `<span style="color:#9db4ad">${status}</span>`;
+  if (row.value == null) {
+    tip.innerHTML = `<b>${esc(regionName(row.id))}</b><br>No data for ${monthLabel(state.focusDate)}`;
+  } else {
+    const yoy = row.yoy ?? (isMom() ? null : row.value);
+    const status = yoy == null ? "" : yoy > 4 ? "above the 2–4% target" : yoy < 2 ? "below the 2–4% target" : "within the 2–4% target";
+    tip.innerHTML = `<b>${esc(regionName(row.id))}</b><br>${measureName()}: <b class="tip-v">${fmtMeasure(row.value)}</b>` +
+      (isMom() && yoy != null ? `<br>Year-on-year: ${yoy.toFixed(1)}%` : "") +
+      `<br><span class="tip-s">Rank ${row.rank} of 18${status ? ` · ${status}` : ""}</span>`;
+  }
   tip.style.opacity = 1;
   tip.style.left = `${Math.min(row.x + 16, window.innerWidth - 280)}px`;
   tip.style.top = `${row.y + 16}px`;
@@ -333,7 +347,7 @@ function stopPlay() {
 
 // Related news: national view, paused only.
 let newsMonth = null;
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); }
 
 function closeNews(refocus = false) {
   const stack = $("#newsStack");
@@ -355,11 +369,11 @@ function driversLine(cur, prev) {
   const before = new Map(prev.data.map((r) => [r.code, r.contribution]));
   const moves = cur.data
     .filter((r) => before.has(r.code))
-    .map((r) => ({ name: r.name, d: r.contribution - before.get(r.code) }));
+    .map((r) => ({ label: sectorLabel(r.code, r.name), d: r.contribution - before.get(r.code) }));
   const total = moves.reduce((s, m) => s + m.d, 0);
   if (!total) return "";
   const top = moves.filter((m) => Math.sign(m.d) === Math.sign(total))
-    .sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 2).map((m) => m.name.toLowerCase());
+    .sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 2).map((m) => m.label.toLowerCase());
   const who = top.join(" and ");
   return `${who[0].toUpperCase()}${who.slice(1)} pushed inflation ${total > 0 ? "up" : "down"} from last month.`;
 }
@@ -485,19 +499,19 @@ async function renderHero() {
     region: state.region || undefined,
   });
   const k = kpiBody.data[0];
+  const nat = state.region ? (await api.get("/kpis", { end: state.focusDate })).data[0] : k;
   renderKpis(k);
   renderChips(k);
+  const mom = isMom();
   const mapRows = (await api.get("/map/choropleth", { date: state.focusDate })).data;
-  const rows = state.metric === "mom"
-    ? mapRows.map((r) => ({ geo_id: r.geo_id, value: r.mom_change, rank: r.rank }))
-    : mapRows.map((r) => ({ geo_id: r.geo_id, value: r.value, rank: r.rank }));
-  map.update(rows, state.metric === "mom" ? "mom" : "yoy");
-  landingMap?.update(rows, state.metric === "mom" ? "mom" : "yoy");
+  const rows = mapRows.map((r) => ({ geo_id: r.geo_id, value: mom ? r.mom_change : r.value, yoy: r.value, rank: r.rank }));
+  map.update(rows, mom ? "mom" : "yoy");
+  landingMap?.update(rows, mom ? "mom" : "yoy");
+  const title = `${measureName(mom)}, ${monthLabel(state.focusDate)}`;
+  drawLegend($("#mapLegend"), mom);
   if (landingMap) {
-    const mom = state.metric === "mom"; // ends mirror the fixed ranges in PHMap.update
-    $("#landingLegendLabel").textContent = `${mom ? "Monthly change" : "Inflation"}, ${monthLabel(state.focusDate)}`;
-    $("#landingLo").textContent = mom ? "-1.5% or less" : "0%";
-    $("#landingHi").textContent = mom ? "1.5% or more" : "12% or more";
+    $("#landingLegendLabel").textContent = title;
+    drawLegend($("#landingLegendBody"), mom);
   }
   map.highlight(state.region);
   if (state.region !== lastRegion) {
@@ -505,60 +519,110 @@ async function renderHero() {
     else map.resetView();
     lastRegion = state.region;
   }
-  drawRank(rows);
+  const natValue = mom ? (nat?.headline != null && nat?.prev != null ? nat.headline - nat.prev : null) : nat?.headline;
+  drawRank(rows, natValue);
   $("#playBtn").disabled = false;
-  $("#mapBadge").textContent = `${state.metric === "mom" ? "Monthly change" : "Inflation"}, ${monthLabel(state.focusDate)}`;
-  $("#rankHint").textContent = `${state.metric === "mom" ? "change vs prior month" : "latest inflation"}, ${monthLabel(state.focusDate)}`;
+  $("#mapMeasure").textContent = title;
+  $("#rankHint").textContent = title;
   updateNews();
 }
 
+// Colour key: the same stops the map uses, plus the outline and no-data swatches.
+function drawLegend(box, mom) {
+  if (!box) return;
+  const stops = SCALES[mom ? "mom" : "yoy"];
+  const ticks = mom
+    ? [["−1.5 pp", "cooler"], ["0", "no change"], ["+1.5 pp", "hotter"]]
+    : [["0%", "cooler"], ["2–4%", "target"], ["10%+", "hotter"]];
+  box.innerHTML =
+    `<div class="legend-ramp" style="background:${cssRamp(stops)}"></div>` +
+    `<div class="legend-ticks">${ticks.map(([v, w]) => `<span><b>${v}</b> ${w}</span>`).join("")}</div>` +
+    `<div class="legend-keys"><span><i class="sw-outline"></i>Red outline: above 4% target</span>` +
+    `<span><i class="sw-nodata"></i>No data</span></div>`;
+}
+const GLOSS = {
+  yoy: "Year-on-year: how much prices rose compared with the same month a year earlier.",
+  cpi: "Consumer Price Index (CPI): the price of a fixed basket of goods and services households buy, set to 100 in 2018. It is an index, not pesos: e.g. 140 means a basket that cost ₱100 in 2018 now costs about ₱140.",
+  core: "Core inflation: inflation without the most volatile items (some food and energy), so it shows the underlying trend.",
+  pp: "Percentage points (pp): the plain difference between two rates, e.g. 5% minus 3% is 2 pp.",
+  next: "Model estimate of next month's year-on-year inflation. Not an official projection.",
+  risk: "Model probability that inflation is above the 4% top of the government's 2–4% target.",
+};
+const term = (label, key) => `<span class="term" tabindex="0" data-tip="${esc(GLOSS[key])}">${label}</span>`;
+
 function renderKpis(k) {
   const delta = k.prev == null ? null : k.headline - k.prev;
-  const coreMeta = k.region && k.region !== "PHILIPPINES"
-    ? "national figure (regional core not published)"
-    : "excludes volatile items";
+  const regional = k.region && k.region !== "PHILIPPINES";
+  const coreMeta = regional ? "national figure (regional core not published)" : "excludes volatile items";
+  const hot = (v) => (v != null && v > 4 ? "hot" : ""); // red only when above the 2–4% target
   const cards = [
-    ["Inflation (year-on-year)", api.pct(k.headline), delta == null ? "—" : `${delta >= 0 ? "+" : ""}${delta.toFixed(2)} pp vs prior`, delta > 0 ? "up" : "down"],
-    ["Consumer price index", api.money(k.cpi), "2018 = 100", ""],
-    ["Core inflation", api.pct(k.core), coreMeta, ""],
-    ["Next-month estimate", api.pct(k.nowcast_next),
-      k.region && k.region !== "PHILIPPINES" ? "regional model" : "national model, published forecast", ""],
-    ["Chance above 4%", api.pct((k.breach_probability || 0) * 100),
-      k.region && k.region !== "PHILIPPINES" ? "regional model, latest model month" : "avg across regions, latest model month",
-      k.breach_probability > 0.5 ? "up" : ""],
+    [`Inflation (${term("year-on-year", "yoy")})`, api.pct(k.headline),
+      delta == null ? "—" : `${delta >= 0 ? "+" : "−"}${Math.abs(delta).toFixed(2)} ${term("pp", "pp")} vs prior month`, hot(k.headline)],
+    // An index, not pesos: shown as "what ₱100 of 2018 spending costs now" for non-technical readers.
+    [term("Consumer price index", "cpi"), api.money(k.cpi),
+      k.cpi == null ? "2018 = 100" : `₱100 of 2018 purchases now costs ₱${Number(k.cpi).toFixed(2)}`, ""],
+    [term("Core inflation", "core"), api.pct(k.core), coreMeta, hot(k.core)],
+    [term("Next-month estimate", "next"), api.pct(k.nowcast_next),
+      regional ? "regional model" : "national model, published forecast", hot(k.nowcast_next)],
+    [term("Chance above 4%", "risk"), api.pct((k.breach_probability || 0) * 100),
+      regional ? "regional model, latest model month" : "average across regions, latest model month", ""],
   ];
   const prevV = [...document.querySelectorAll("#kpis .v")].map((e) => e.textContent);
   $("#kpis").innerHTML = cards.map(([label, value, meta2, cls]) =>
-    `<div class="kpi"><div class="k">${label}</div><div class="v">${value}</div>` +
-    `<div class="d ${cls}">${meta2}</div></div>`).join("");
+    `<div class="kpi"><div class="k">${label}</div><div class="v ${cls}">${value}</div>` +
+    `<div class="d">${meta2}</div></div>`).join("");
   $$("#kpis .v").forEach((el, i) => motion.countUp(el, prevV[i], !!playTimer));
 }
-
 function renderChips(k) {
   const above = k.headline > 4;
   $("#chips").innerHTML =
-    `<span class="chip">${state.region ? "region" : "national"}, ${monthLabel(state.focusDate)}</span>` +
+    `<span class="chip">${state.region ? "Regional" : "National"}, ${monthLabel(state.focusDate)}</span>` +
     `<span class="chip ${above ? "red" : "green"}">${above ? "above 2–4% target" : "within target"}</span>`;
   $("#pageTitle").textContent = state.region || "National overview";
   const live = $("#sr-live");
   if (live) live.textContent = state.region ? `${state.region} selected` : "National view";
 }
 
-function drawRank(rows) {
+// Diverging bar list: bars start at zero (negatives go left), red above / blue below the
+// national value, which is marked by a thin line on every row.
+function drawRank(rows, natValue) {
   const list = $("#rankList");
-  if (!rows.length) { list.innerHTML = `<p class="rank-empty">No regional data for ${monthLabel(state.focusDate)}</p>`; return; }
+  const legend = $("#rankLegend");
+  if (!rows.length) {
+    list.innerHTML = `<p class="rank-empty">No regional data for ${monthLabel(state.focusDate)}</p>`;
+    if (legend) legend.innerHTML = "";
+    return;
+  }
+  const mom = isMom();
   const prevW = new Map([...list.querySelectorAll(".rank-row")].map((r) => [r.dataset.id, r.querySelector(".bar > span")?.style.width]));
   const sorted = [...rows].sort((a, b) => (b.value ?? -99) - (a.value ?? -99));
-  const max = Math.max(...rows.map((r) => Math.abs(r.value || 0)), 1);
+  const vals = rows.map((r) => r.value).filter((v) => v != null).concat(natValue ?? 0);
+  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const span = hi - lo || 1;
+  const pos = (v) => ((v - lo) / span) * 100;
+  const zero = pos(0);
+  const natPos = natValue == null ? null : pos(natValue);
+  if (legend) {
+    legend.innerHTML = `<span><i style="background:${PAL.hot}"></i>Above national</span>` +
+      `<span><i style="background:${PAL.cool}"></i>Below national</span>` +
+      (natValue == null ? "" : `<span><i class="nat"></i>National ${fmtMeasure(natValue, mom)}</span>`);
+  }
   list.innerHTML = sorted.map((r, i) => {
-    const hot = state.metric === "mom" ? (r.value || 0) > 0.5 : (r.value || 0) > 4;
+    const v = r.value;
+    const same = v != null && natValue != null && Math.abs(v - natValue) < 0.05;
+    const cls = v == null || natValue == null ? "" : same ? "same" : v > natValue ? "hot" : "cool";
     const active = state.region === r.geo_id;
-    return `<div class="rank-row ${hot ? "hot" : ""} ${active ? "active" : ""}" role="option" ` +
-      `aria-selected="${active}" tabindex="0" data-id="${r.geo_id}">` +
-      `<span class="n">${String(i + 1).padStart(2, "0")}</span>` +
-      `<span class="nm">${meta.regions.find((m) => m.geo_id === r.geo_id)?.short_code || r.geo_id}</span>` +
-      `<span class="val">${r.value == null ? "—" : (r.value >= 0 && state.metric === "mom" ? "+" : "") + r.value.toFixed(1)}%</span>` +
-      `<span class="bar"><span style="width:${prevW.get(r.geo_id) || "0%"}" data-w="${Math.min(100, (Math.abs(r.value || 0) / max) * 100)}"></span></span>` +
+    const left = v == null ? zero : Math.min(pos(v), zero);
+    const w = v == null ? 0 : Math.abs(pos(v) - zero);
+    return `<div class="rank-row ${cls} ${active ? "active" : ""}" role="option" ` +
+      `aria-selected="${active}" tabindex="0" data-id="${esc(r.geo_id)}" title="${esc(regionName(r.geo_id))}">` +
+      `<span class="n">${i + 1}</span>` +
+      `<span class="nm">${esc(shortName(r.geo_id))}</span>` +
+      `<span class="bar">` +
+      `<span style="left:${left.toFixed(2)}%;width:${prevW.get(r.geo_id) || "0%"}" data-w="${w.toFixed(2)}"></span>` +
+      (lo < 0 ? `<em class="zero" style="left:${zero.toFixed(2)}%"></em>` : "") +
+      (natPos == null ? "" : `<em class="nat" style="left:${natPos.toFixed(2)}%"></em>`) + `</span>` +
+      `<span class="val">${fmtMeasure(v, mom)}</span>` +
       `</div>`;
   }).join("");
   list.querySelectorAll(".rank-row").forEach((row) => {
