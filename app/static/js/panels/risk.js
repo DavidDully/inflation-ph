@@ -1,6 +1,6 @@
 /* Risk tab: ROC/PR, live threshold explorer, SHAP, residuals. */
 import { get, post } from "../api.js";
-import { C, PAL, baseLayout, config, colorbar, featureLabel, $ } from "./common.js";
+import { C, PAL, baseLayout, config, colorbar, featureLabel, narrow, $ } from "./common.js";
 
 let curves = null;
 
@@ -105,17 +105,34 @@ function drawSwarm(rows) {
 
   const el = document.getElementById("shapSwarm");
   if (!el._localBound) {
-    el.on("plotly_click", async (ev) => {
-      const p = ev.points?.[0];
-      const cd = p?.customdata;
+    el.on("plotly_click", (ev) => {
+      const cd = ev.points?.[0]?.customdata;
       if (!Array.isArray(cd) || cd.length < 2) return;
       const [date, region] = cd;
-      $("#shapLocalLabel").textContent = `${region}, ${date}`;
-      const body = await get("/nowcast/shap/local", { region, date });
-      drawWaterfall(body);
+      showLocal(region, date);
     });
     el._localBound = true;
   }
+  // Never leave "Why this prediction" empty: explain the latest region-month in the sample
+  // until the user clicks a dot.
+  if (!localShown && rows.length) {
+    const latest = rows.reduce((a, r) => (String(r.date) > String(a.date) ? r : a), rows[0]);
+    showLocal(latest.geolocation, String(latest.date).slice(0, 10), true);
+  }
+}
+
+let localShown = false;
+let localSeq = 0;
+async function showLocal(region, date, example = false) {
+  const seq = ++localSeq; // a later click wins over a slower earlier request
+  localShown = true;
+  const body = await get("/nowcast/shap/local", { region, date });
+  if (seq !== localSeq) return;
+  const when = new Date(`${date}T00:00:00`).toLocaleString("en", { month: "short", year: "numeric" });
+  $("#shapLocalLabel").textContent = example
+    ? `Example: ${region}, ${when}. Click any dot above to change`
+    : `${region}, ${when}`;
+  drawWaterfall(body);
 }
 
 function drawWaterfall(body) {
@@ -127,19 +144,27 @@ function drawWaterfall(body) {
   const rows = [...data].sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
   const base = body.base ?? 0;
   const pred = body.prediction ?? base + rows.reduce((a, r) => a + r.contribution, 0);
+  const labels = ["Base (average)", ...rows.map((r) => `${featureLabel(r.feature)} = ${(+r.value).toFixed(2)}`), "Prediction"];
+  const values = [base, ...rows.map((r) => r.contribution), pred];
+  // Phones: run the steps top-to-bottom so the long labels sit on the left, one per row.
+  const flip = narrow();
   Plotly.react("shapLocal", [{
-    type: "waterfall", orientation: "v",
+    type: "waterfall", orientation: flip ? "h" : "v",
     measure: ["absolute", ...rows.map(() => "relative"), "total"],
-    x: ["Base", ...rows.map((r) => `${featureLabel(r.feature)} = ${(+r.value).toFixed(2)}`), "Prediction"],
-    y: [base, ...rows.map((r) => r.contribution), pred],
+    ...(flip ? { y: labels, x: values } : { x: labels, y: values }),
     increasing: { marker: { color: PAL.hot } },
     decreasing: { marker: { color: PAL.cool } },
     totals: { marker: { color: C.graphite } },
-    hovertemplate: "%{x}<br>%{y:+.3f} pp<extra></extra>",
-  }], baseLayout({
+    connector: { line: { color: C.line } },
+    hovertemplate: (flip ? "%{y}" : "%{x}") + "<br>%{delta:+.2f} pp → %{final:.2f}%<extra></extra>",
+  }], baseLayout(flip ? {
+    margin: { l: 8, r: 12, t: 8, b: 40 },
+    yaxis: { autorange: "reversed", gridcolor: "rgba(0,0,0,0)" },
+    xaxis: { title: "Inflation (%)" },
+  } : {
     margin: { l: 48, r: 12, t: 8, b: 70 },
-    yaxis: { title: "Next-month inflation (pp)" },
-    xaxis: { tickangle: -30 },
+    yaxis: { title: "Next-month inflation (%)" },
+    xaxis: { tickangle: -30, gridcolor: "rgba(0,0,0,0)" },
   }), config);
 }
 
