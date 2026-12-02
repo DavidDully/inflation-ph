@@ -574,7 +574,7 @@ function renderKpis(k) {
 function renderChips(k) {
   const above = k.headline > 4;
   $("#chips").innerHTML =
-    `<span class="chip">${state.region ? "region" : "national"}, ${monthLabel(state.focusDate)}</span>` +
+    `<span class="chip">${state.region ? "Regional" : "National"}, ${monthLabel(state.focusDate)}</span>` +
     `<span class="chip ${above ? "red" : "green"}">${above ? "above 2–4% target" : "within target"}</span>`;
   $("#pageTitle").textContent = state.region || "National overview";
   const live = $("#sr-live");

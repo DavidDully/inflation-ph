@@ -10,7 +10,7 @@ short_description: Forecasting Philippine inflation
 ---
 
 
-# Price Signals: Philippine CPI Analytics
+# PresyoPulse PH: Philippine CPI Analytics
 
 Public web app for PSA OpenSTAT consumer-price data: a 3D Philippines map drives
 every panel. Built for the MIT 118 group project (Saint Louis University, Baguio City).
