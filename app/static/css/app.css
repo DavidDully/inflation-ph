@@ -153,6 +153,8 @@ body.sliding { overflow-x: hidden; }
 .kpis { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(4, minmax(0, 1fr)); gap: 0;
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 14px; }
 .kpi { padding: 12px 16px; min-width: 0; position: relative; }
+/* the hovered/focused tile sits above its neighbours so its glossary tooltip is not covered */
+.kpi:hover, .kpi:focus-within { z-index: 40; }
 .kpi + .kpi { border-left: 1px solid var(--line); }
 .kpi .k { font-size: var(--fs-12); color: var(--muted); min-height: 32px; line-height: 1.35; }
 #thrKpis { grid-template-columns: repeat(4, minmax(0, 1fr)); border: 0; background: none; padding: 0 14px; margin: 0; }
