@@ -1,6 +1,6 @@
 /* Forecast tab: live SARIMA/ETS fits with scenario controls and fan chart. */
 import { post, get } from "../api.js";
-import { C, baseLayout, config, $, csvDownload, monthLabel } from "./common.js";
+import { C, TARGET, baseLayout, config, targetBand, $, csvDownload, narrow, sentenceCase } from "./common.js";
 
 let last = null;
 
@@ -15,7 +15,7 @@ export async function initForecast(meta) {
     meta.shock_nodes.slice(0, 40).forEach((n) => {
       const o = document.createElement("option");
       o.value = n.code;
-      o.textContent = `${n.name} (w ${n.weight}%)`;
+      o.textContent = `${sentenceCase(n.name)} (${n.weight}% of basket)`;
       nodeSel.appendChild(o);
     });
   }
@@ -34,7 +34,7 @@ export async function initForecast(meta) {
     if (drawer.classList.contains("open")) {
       const sql = (await get("/sql/headline")).data.sql; // show pipeline provenance for the fit input
       $("#fcSql pre").textContent =
-        "POST /api/forecast\n\n-- fit input series\n" + sql;
+        "-- Input series the forecast is fitted on (headline.sql)\n" + sql;
     }
   });
   bindNarrative();
@@ -78,67 +78,80 @@ export async function run(state) {
   }
 }
 
+const MODEL_COLORS = { SARIMA: C.teal, ETS: C.amber }; // red is reserved for "hot / above target"
+const MODEL_FILL = { SARIMA: "13,110,99", ETS: "184,121,31" };
+
 function draw(body) {
   const traces = [];
   const hist = body.history || [];
+  const scenario = (body.baseline || []).length ? body.data || [] : [];
+  // With a what-if, the bands and solid line are the no-change baseline; the scenario is a dashed line.
+  const paths = scenario.length ? body.baseline : body.data || [];
+  const visibleVals = hist.map((h) => h.value);
   traces.push({
     x: hist.map((h) => h.date), y: hist.map((h) => h.value), type: "scatter",
-    mode: "lines", name: "Actual", line: { color: C.ink, width: 1.6 },
+    mode: "lines", name: "Actual", line: { color: C.ink, width: 1.8 },
+    hovertemplate: "Actual %{x|%b %Y}: %{y:.1f}%<extra></extra>",
   });
-  const colors = { SARIMA: C.teal, ETS: C.vermilion };
-  const fills = {
-    SARIMA: ["rgba(13,110,99,.09)", "rgba(13,110,99,.18)"],
-    ETS: ["rgba(196,73,45,.09)", "rgba(196,73,45,.18)"],
-  };
-  (body.data || []).forEach((path) => {
-    const c = colors[path.model] || C.amber;
-    const [fill95, fill80] = fills[path.model] || ["rgba(217,119,6,.09)", "rgba(217,119,6,.18)"];
+  paths.forEach((path) => {
+    const c = MODEL_COLORS[path.model] || C.graphite;
+    const rgb = MODEL_FILL[path.model] || "63,74,72";
+    const rows = path.rows;
+    const x = rows.map((r) => r.date);
+    const band = (lo, hi, level, alpha, visible) => {
+      const group = `${path.model}${level}`;
+      traces.push({ x, y: rows.map((r) => r[hi]), type: "scatter", mode: "lines", line: { width: 0 },
+        showlegend: false, hoverinfo: "skip", legendgroup: group, visible });
+      traces.push({ x, y: rows.map((r) => r[lo]), type: "scatter", mode: "lines", line: { width: 0 },
+        fill: "tonexty", fillcolor: `rgba(${rgb},${alpha})`, legendgroup: group, visible,
+        name: `${path.model} ${level}% range`, hoverinfo: "skip" });
+    };
+    band("lo95", "hi95", 95, 0.10, "legendonly");
+    band("lo80", "hi80", 80, 0.22, true);
+    traces.push({
+      x, y: rows.map((r) => r.inflation), type: "scatter", mode: "lines",
+      name: scenario.length ? `${path.model} baseline (no price change)` : `${path.model} forecast`,
+      line: { color: c, width: 2.2 },
+      customdata: rows.map((r) => [r.lo80, r.hi80]),
+      hovertemplate: "%{x|%b %Y}: %{y:.1f}% (80% range %{customdata[0]:.1f}–%{customdata[1]:.1f}%)<extra>" + path.model + "</extra>",
+    });
+    rows.forEach((r) => visibleVals.push(r.inflation, r.lo80, r.hi80));
+  });
+  scenario.forEach((path) => {
     const rows = path.rows;
     traces.push({
-      x: rows.map((r) => r.date), y: rows.map((r) => r.hi95), type: "scatter", mode: "lines",
-      line: { width: 0 }, showlegend: false, hoverinfo: "skip",
+      x: rows.map((r) => r.date), y: rows.map((r) => r.inflation), type: "scatter", mode: "lines",
+      name: `${path.model} what-if scenario`,
+      line: { color: MODEL_COLORS[path.model] || C.graphite, width: 2.2, dash: "dash" },
+      hovertemplate: "What-if %{x|%b %Y}: %{y:.1f}%<extra>" + path.model + "</extra>",
     });
-    traces.push({
-      x: rows.map((r) => r.date), y: rows.map((r) => r.lo95), type: "scatter", mode: "lines",
-      line: { width: 0 }, fill: "tonexty", fillcolor: fill95,
-      name: `${path.model} 95%`, hoverinfo: "skip",
-    });
-    traces.push({
-      x: rows.map((r) => r.date), y: rows.map((r) => r.hi80), type: "scatter", mode: "lines",
-      line: { width: 0 }, showlegend: false, hoverinfo: "skip",
-    });
-    traces.push({
-      x: rows.map((r) => r.date), y: rows.map((r) => r.lo80), type: "scatter", mode: "lines",
-      line: { width: 0 }, fill: "tonexty", fillcolor: fill80,
-      name: `${path.model} 80%`, hoverinfo: "skip",
-    });
-    traces.push({
-      x: rows.map((r) => r.date), y: rows.map((r) => r.inflation), type: "scatter",
-      mode: "lines", name: `${path.model} forecast`,
-      line: { color: colors[path.model] || C.amber, width: 2, dash: "dash" },
-      hovertemplate: "%{x|%b %Y} · %{y:.1f}%<extra></extra>",
-    });
+    rows.forEach((r) => visibleVals.push(r.inflation));
   });
-  traces.push({
-    x: [hist[0]?.date, (body.data?.[0]?.rows?.slice(-1)[0] || {}).date].filter(Boolean),
-    y: [4, 4], mode: "lines", name: "4% ceiling",
-    line: { color: C.vermilion, width: 1, dash: "dot" }, hoverinfo: "skip",
-  });
-  (body.baseline || []).forEach((path) => {
-    traces.push({
-      x: path.rows.map((r) => r.date), y: path.rows.map((r) => r.inflation),
-      type: "scatter", mode: "lines", name: `${path.model} baseline`,
-      line: { color: C.muted, width: 1.4, dash: "dot" },
-      hovertemplate: "baseline %{x|%b %Y} · %{y:.1f}%<extra></extra>",
-    });
-  });
+  // Clamp to the data and the 80% band so the 95% band (legend-only) can't squeeze the chart.
+  const vals = visibleVals.filter((v) => v != null && Number.isFinite(v));
+  const lo = Math.min(...vals, 0), hi = Math.max(...vals, TARGET[1]);
+  const pad = (hi - lo) * 0.08;
+  const startX = hist[hist.length - 1]?.date;
   Plotly.react("fanChart", traces, baseLayout({
-    yaxis: { title: "Inflation (%)", gridcolor: C.line },
-    xaxis: { gridcolor: C.line },
+    yaxis: { title: "Inflation (%)", range: [lo - (lo < 0 ? pad : 0), hi + pad] },
+    xaxis: {},
+    margin: { l: 52, r: 16, t: 24, b: 30 },
+    legend: narrow() ? { orientation: "h", y: -0.14, yanchor: "top" } : { orientation: "h", y: 1.04, yanchor: "bottom" },
+    shapes: [
+      targetBand(),
+      ...(startX ? [{ type: "line", xref: "x", yref: "paper", x0: startX, x1: startX, y0: 0, y1: 1,
+        line: { color: C.muted, width: 1, dash: "dot" } }] : []),
+    ],
+    annotations: startX ? [{ xref: "x", yref: "paper", x: startX, y: 1, xanchor: "left", yanchor: "top",
+      xshift: 4, text: "Forecast starts", font: { size: 12, color: C.muted } }] : [],
   }), config);
   const n = body.data?.[0]?.rows?.length || 0;
-  const fit = body.meta?.fit_ms ? `, fit ${body.meta.fit_ms} ms` : "";
-  const models = (body.data || []).map((p) => (p.aic != null ? `${p.model} (AIC ${p.aic})` : p.model)).join(" + ");
-  $("#fcMeta").textContent = `${models}, ${n} months${fit}, ` +
-    "shaded bands show likely ranges (80% and 95%); dotted = no price-change baseline; price changes use the basket-weight approximation.";
+  const models = (body.data || []).map((p) => p.model).join(" and ");
+  $("#fcMeta").textContent = `${models}, ${n} months ahead. Shaded band = 80% likely range (turn on the 95% range in the legend). ` +
+    (scenario.length ? "Dashed line = your what-if price change; solid line = forecast with no price change. " : "") +
+    "Price changes use the 2018 basket-weight approximation.";
+  const fit = body.meta?.fit_ms ? `Fit time ${body.meta.fit_ms} ms. ` : "";
+  const aic = (body.data || []).filter((p) => p.aic != null).map((p) => `${p.model} AIC ${p.aic}`).join(", ");
+  const info = $("#fcFitInfo");
+  if (info) info.textContent = `${aic ? `${aic}. ` : ""}${fit}`.trim() || "Fit details appear after a forecast runs.";
 }

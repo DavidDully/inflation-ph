@@ -1,7 +1,9 @@
-/* 3D Philippines choropleth. Geometry built once; data updates only touch
-   colour + vertical scale. Click / keyboard selection, hover tooltip,
-   top-down and tilt presets. */
+/* Philippines choropleth. Geometry built once; data updates only touch colour
+   (+ height on the 3D landing map). The dashboard map is flat (`flat: true`):
+   colour only, top-down camera, Tilt 45° as an optional view.
+   Click / keyboard selection, hover tooltip. */
 import * as THREE from "three";
+import { SCALES, scaleColor, FONT_CODE } from "./panels/common.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 
@@ -57,16 +59,6 @@ function geometryFor(feature) {
   return shapeGeo;
 }
 
-function buildColorScale() {
-  const stops = ["#00224e", "#123570", "#3b496c", "#575d6d", "#707173",
-                 "#8a8678", "#a59c74", "#c3b369", "#e1cc55", "#fee838"];
-  return (t) => {
-    const x = Math.max(0, Math.min(0.9999, t)) * (stops.length - 1);
-    const i = Math.floor(x), f = x - i;
-    const a = new THREE.Color(stops[i]), b = new THREE.Color(stops[i + 1]);
-    return a.clone().lerp(b, f);
-  };
-}
 
 function outlineGeometry(feature) {
   const geom = feature.geometry;
@@ -88,8 +80,13 @@ function outlineGeometry(feature) {
 }
 
 export class PHMap {
-  constructor(container, { onSelect, onHover, onClear } = {}) {
+  constructor(container, { onSelect, onHover, onClear, flat = false, wheelGuard = false } = {}) {
     this.el = container;
+    this.flat = flat;
+    this.wheelGuard = wheelGuard;
+    this.view = flat ? "top" : "tilt";
+    this.showLabels = false; // always-on codes collide (Region I/CAR, XI/XII); names show on hover, zoom and selection
+    this._atHome = true; // camera still at the default framing (refit on resize)
     this.onSelect = onSelect || (() => {});
     this.onHover = onHover || (() => {});
     this.onClear = onClear || (() => {});
@@ -97,7 +94,6 @@ export class PHMap {
     this.data = new Map();
     this.focusIndex = 0;
     this.selectedId = null;
-    this.color = buildColorScale();
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this._tweenRaf = null;
@@ -132,7 +128,8 @@ export class PHMap {
     this.controls.maxPolarAngle = THREE.MathUtils.degToRad(85);
     this.controls.target.set(0, 0, 0);
     this.controls.addEventListener("change", () => this.render());
-    this.controls.addEventListener("start", () => this._cancelTween());
+    this.controls.addEventListener("start", () => { this._cancelTween(); this._atHome = false; });
+    if (this.flat) this.controls.enableRotate = false; // rotation only in the Tilt view
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.15));
     const dir = new THREE.DirectionalLight(0xffffff, 2.1);
@@ -157,9 +154,12 @@ export class PHMap {
     geojson.features.forEach((f) => {
       const id = f.properties.geolocation;
       const geo = geometryFor(f);
-      const mat = new THREE.MeshStandardMaterial({ color: 0x575d6d, roughness: 0.85, metalness: 0.05 });
+      // Flat map: unlit material so the fill is exactly the legend colour.
+      const mat = this.flat
+        ? new THREE.MeshBasicMaterial({ color: 0x575d6d })
+        : new THREE.MeshStandardMaterial({ color: 0x575d6d, roughness: 0.85, metalness: 0.05 });
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.scale.y = 0.15;
+      mesh.scale.y = this.flat ? 0.02 : 0.15;
       const outlinePts = outlineGeometry(f);
       const edges = new THREE.LineSegments(
         outlinePts,
@@ -168,7 +168,7 @@ export class PHMap {
       mesh.add(edges);
       const alert = new THREE.LineSegments(
         outlinePts.clone(),
-        new THREE.LineBasicMaterial({ color: 0xa33a25, transparent: true, opacity: 0.7 }),
+        new THREE.LineBasicMaterial({ color: 0xff7a52, transparent: true, opacity: 0.95 }),
       );
       alert.visible = false;
       mesh.add(alert);
@@ -176,8 +176,8 @@ export class PHMap {
       const labelDiv = document.createElement("div");
       labelDiv.textContent = f.properties.region_short || "";
       Object.assign(labelDiv.style, {
-        color: "#d9e6df", fontSize: "9px", fontFamily: "IBM Plex Mono, monospace",
-        letterSpacing: ".03em", textShadow: "0 1px 2px rgba(0,0,0,.8)", opacity: ".9",
+        color: "#f2f5f1", fontSize: "12px", fontFamily: FONT_CODE, fontWeight: "500",
+        letterSpacing: ".02em", textShadow: "0 0 3px #0d2422, 0 1px 2px rgba(0,0,0,.9)", opacity: ".95",
       });
       const label = new CSS2DObject(labelDiv);
       label.userData.regionId = id;
@@ -187,12 +187,35 @@ export class PHMap {
       this.group.add(mesh);
       this.regions.set(id, mesh);
     });
+    this.bounds = new THREE.Box3().setFromObject(this.group);
+    if (this.flat) this.fitTopDown(false);
     this.render();
+  }
+
+  // Camera straight above the islands, framed to fit the container.
+  _topDownPose() {
+    const b = this.bounds || new THREE.Box3(new THREE.Vector3(-5, 0, -8), new THREE.Vector3(5, 0, 8));
+    const c = b.getCenter(new THREE.Vector3());
+    const size = b.getSize(new THREE.Vector3());
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const aspect = this.camera.aspect || 1;
+    const dist = Math.max((size.z / 2) / half, (size.x / 2) / (half * aspect)) * 1.06;
+    return [new THREE.Vector3(c.x, dist, c.z + 0.001), new THREE.Vector3(c.x, 0, c.z)];
+  }
+
+  fitTopDown(animate = true) {
+    this.view = "top";
+    this._atHome = true;
+    if (this.flat) this.controls.enableRotate = false;
+    const [pos, target] = this._topDownPose();
+    if (animate) this._tweenCamera(pos, target);
+    else { this.camera.position.copy(pos); this.controls.target.copy(target); this.camera.lookAt(target); this.render(); }
   }
 
   update(rows, metric) {
     this.metric = metric;
-    const [lo, hi] = metric === "mom" ? [-1.5, 1.5] : [0, 12];
+    const stops = SCALES[metric] || SCALES.yoy;
+    const [lo, hi] = [stops[0][0], stops[stops.length - 1][0]];
     this.data = new Map(rows.map((r) => [r.geo_id, r]));
     const targets = [];
     this.regions.forEach((mesh, id) => {
@@ -203,14 +226,17 @@ export class PHMap {
       if (row) {
         const v = Number(row.value);
         const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
-        color = this.color(t);
-        height = 0.04 + Math.max(0.02, t) * 0.30;
-        alertWanted = metric === "yoy" ? v > 4 : Math.abs(v) > 0.5;
+        color = new THREE.Color(scaleColor(stops, v));
+        height = this.flat ? 0.02 : 0.04 + Math.max(0.02, t) * 0.30;
+        // Red outline always means year-on-year inflation above the 4% target.
+        const yoy = row.yoy ?? (metric === "yoy" ? v : null);
+        alertWanted = yoy != null && yoy > 4;
         mesh.userData.value = v;
+        mesh.userData.yoy = row.yoy ?? null;
         mesh.userData.rank = row.rank;
       } else {
         color = new THREE.Color(0x6a7573);
-        height = 0.04;
+        height = this.flat ? 0.02 : 0.04;
         mesh.userData.value = null;
         mesh.userData.rank = null;
       }
@@ -276,25 +302,33 @@ export class PHMap {
         mesh.material.transparent = false;
         mesh.userData.alert.visible = !!mesh.userData.alertWanted;
       }
-      mesh.material.emissive = new THREE.Color(on ? 0xb8791f : 0x000000);
-      mesh.material.emissiveIntensity = on ? 0.28 : 0;
+      if (mesh.material.emissive) {
+        mesh.material.emissive.setHex(on ? 0xb8791f : 0x000000);
+        mesh.material.emissiveIntensity = on ? 0.28 : 0;
+      }
     });
+    this.hovered = null;
     this.render();
   }
 
   setView(kind) {
-    if (kind === "top") this._tweenCamera(new THREE.Vector3(0, 19.5, 0.01), new THREE.Vector3(0, 0, 0));
-    else if (kind === "tilt") this._tweenCamera(new THREE.Vector3(-7.5, 12.5, 12.5), new THREE.Vector3(0, 0, 0));
-    else this.resetView();
+    if (kind === "top") this.fitTopDown();
+    else if (kind === "tilt") {
+      this.view = "tilt";
+      this._atHome = false;
+      this.controls.enableRotate = true;
+      const [, target] = this._topDownPose();
+      this._tweenCamera(new THREE.Vector3(target.x, 15, target.z + 15), target);
+    } else this.resetView();
   }
 
   render() {
     if (!this.renderer) return;
-    const zoomed = this.camera.position.distanceTo(this.controls.target) < 13;
+    const zoomed = this.camera.position.distanceTo(this.controls.target) < (this.flat ? 15 : 13);
     this.labels.children.forEach((label) => {
       label.visible = this.selectedId
         ? label.userData.regionId === this.selectedId
-        : zoomed;
+        : zoomed || (this.flat && this.showLabels);
     });
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer.render(this.scene, this.camera);
@@ -307,6 +341,7 @@ export class PHMap {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.labelRenderer.setSize(w, h);
+    if (this.flat && this._atHome && this.view === "top" && this.bounds) this.fitTopDown(false);
     this.render();
   }
 
@@ -322,18 +357,21 @@ export class PHMap {
   _bindInput() {
     const el = this.renderer.domElement;
     el.style.cursor = "grab";
+    if (this.wheelGuard) this._guardWheel(el);
     el.addEventListener("pointermove", (e) => {
       const mesh = this._pick(e);
       if (mesh) {
         el.style.cursor = "pointer";
-        const { id, value, rank } = mesh.userData;
-        this.onHover({ id, value, rank, x: e.clientX, y: e.clientY });
+        const { id, value, yoy, rank } = mesh.userData;
+        if (this.flat) this.setHover(id);
+        this.onHover({ id, value, yoy, rank, x: e.clientX, y: e.clientY });
       } else {
         el.style.cursor = "grab";
+        if (this.flat) this.setHover(null);
         this.onHover(null);
       }
     });
-    el.addEventListener("pointerleave", () => this.onHover(null));
+    el.addEventListener("pointerleave", () => { if (this.flat) this.setHover(null); this.onHover(null); });
     el.addEventListener("click", (e) => {
       const mesh = this._pick(e);
       if (!mesh) { this.highlight(null); this.onClear(); return; }
@@ -365,6 +403,33 @@ export class PHMap {
         this.onSelect(ids[this.focusIndex], { keyboard: true });
       }
     });
+  }
+
+  // Scroll wheel scrolls the page; it zooms only with Ctrl/Cmd held or after the map is clicked.
+  // Touch: one-finger vertical swipes scroll the page.
+  _guardWheel(el) {
+    this.controls.enableZoom = false;
+    el.style.touchAction = "pan-y";
+    const hint = document.createElement("div");
+    hint.className = "map-hint";
+    hint.textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? "Hold ⌘ and scroll to zoom, or click the map first" : "Hold Ctrl and scroll to zoom, or click the map first";
+    this.el.appendChild(hint);
+    let hintTimer = null;
+    const arm = (on) => {
+      this._armed = on;
+      el.style.touchAction = on ? "none" : "pan-y";
+    };
+    this.el.addEventListener("wheel", (e) => {
+      const ok = e.ctrlKey || e.metaKey || this._armed;
+      this.controls.enableZoom = !!ok;
+      if (!ok) {
+        hint.classList.add("show");
+        clearTimeout(hintTimer);
+        hintTimer = setTimeout(() => hint.classList.remove("show"), 1400);
+      }
+    }, { capture: true, passive: true });
+    el.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") arm(true); });
+    this.el.addEventListener("pointerleave", () => arm(false));
   }
 
   _cancelTween() {
@@ -407,7 +472,10 @@ export class PHMap {
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
     const span = Math.max(size.x, size.z, 0.7);
-    const pos = new THREE.Vector3(center.x, center.y + span * k, center.z + span * k);
+    this._atHome = false;
+    const pos = this.view === "top"
+      ? new THREE.Vector3(center.x, center.y + span * k * 1.5, center.z + 0.001) // stay overhead on the flat map
+      : new THREE.Vector3(center.x, center.y + span * k, center.z + span * k);
     this._tweenCamera(pos, center);
   }
 
@@ -419,15 +487,14 @@ export class PHMap {
   setHover(id) {
     if (this.hovered === id) return;
     const prev = this.regions.get(this.hovered);
-    if (prev && this.hovered !== this.selectedId) {
-      prev.material.emissive.setHex(0x000000);
-      prev.material.emissiveIntensity = 0;
-    }
+    if (prev && this.hovered !== this.selectedId) this.highlight(this.selectedId); // restore colours
     this.hovered = id;
     const mesh = this.regions.get(id);
     if (mesh && id !== this.selectedId) {
-      mesh.material.emissive.setHex(0x2a4f48);
-      mesh.material.emissiveIntensity = 0.35;
+      const base = mesh.userData.baseColor || mesh.material.color;
+      mesh.material.color.copy(base).lerp(new THREE.Color(0xffffff), 0.35);
+      mesh.material.opacity = 1;
+      mesh.material.transparent = false;
     }
     this.render();
   }
@@ -444,6 +511,7 @@ export class PHMap {
   }
 
   resetView() {
+    if (this.flat) { this.fitTopDown(); return; }
     this.controls.target.set(0, 0, 0);
     this._tweenCamera(new THREE.Vector3(0, 15.5, 11.5), new THREE.Vector3(0, 0, 0), 700);
   }

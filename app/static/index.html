@@ -6,7 +6,7 @@
 <title>Philippine inflation dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=Google+Sans+Code:wght@400;500&display=swap" rel="stylesheet">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/css/app.css">
 <script type="importmap">
@@ -25,11 +25,9 @@
   <div id="landingMap" class="landing-map" role="application" tabindex="0"
        aria-label="3D map of Philippine regions. Drag to rotate, scroll to zoom."></div>
   <div class="map-tip" id="landingTip"></div>
-  <div class="landing-legend">
-    <p id="landingLegendLabel">Inflation</p>
-    <div class="landing-ramp" aria-hidden="true"></div>
-    <div class="landing-ends"><span id="landingLo">0%</span><span id="landingHi">12% or more</span></div>
-    <p class="landing-nodata"><i aria-hidden="true"></i>No data</p>
+  <div class="landing-legend map-legend">
+    <p id="landingLegendLabel">Inflation (year-on-year)</p>
+    <div id="landingLegendBody"></div>
   </div>
   <aside class="landing-card" id="landingCard" hidden aria-live="polite">
     <h2 id="landingCardName"></h2>
@@ -87,7 +85,8 @@
     <section class="hero-grid">
       <div class="card map-card">
         <div class="card-head">
-          <h3>Where inflation is</h3>
+          <div class="card-title"><h3>Where inflation is</h3>
+            <p class="card-sub" id="mapMeasure">Inflation (year-on-year), Oct 2026</p></div>
           <div class="card-tools">
             <button class="tool" data-sql="map" data-sql-args='{"date":"MAPDATE"}'>View SQL</button>
             <button class="tool" data-export="map">CSV</button>
@@ -104,19 +103,20 @@
             <p class="news-why" id="newsWhy"></p>
             <div id="newsCards"></div>
           </aside>
-          <div class="map-badge" id="mapBadge">Inflation, Oct 2026</div>
           <div class="map-tip" id="mapTip"></div>
           <div id="map3d" class="plot map" role="application" tabindex="0"
-               aria-label="3D map of Philippine regions. Use arrow keys to cycle regions and Enter to select."></div>
+               aria-label="Map of Philippine regions coloured by inflation. Use arrow keys to cycle regions and Enter to select."></div>
         </div>
-        <div class="caption">Height and colour show the selected measure. Regions above 4% have a red outline. Press Esc to clear selection.</div>
+        <div class="map-legend in-card" id="mapLegend" aria-label="Map colour key"></div>
+        <div class="caption">Red is hotter than the 2–4% target, blue is cooler, grey is within it. Hover or tap a region for its value; click to compare it below. Press Esc to clear.</div>
       </div>
       <div class="card">
         <div class="card-head">
-          <h3>Ranked regions</h3>
-          <span class="hint" id="rankHint">latest month</span>
+          <div class="card-title"><h3>Ranked regions</h3>
+            <p class="card-sub" id="rankHint">Inflation (year-on-year), Oct 2026</p></div>
         </div>
-        <div class="rank" id="rankList" role="listbox" aria-label="Regions ranked by latest inflation"></div>
+        <div class="rank-legend" id="rankLegend"></div>
+        <div class="rank" id="rankList" role="listbox" aria-label="Regions ranked by the selected measure"></div>
       </div>
     </section>
 
@@ -138,7 +138,7 @@
         </div>
         <p class="note">Which spending categories add the most to today's inflation rate.</p>
         <div id="contribChart" class="plot tall"></div>
-        <div class="caption">Each bar is basket share times inflation, in percentage points.</div>
+        <div class="caption" id="contribCaption">Each bar is the category's basket share × its inflation, in percentage points (pp). Together they add up to the headline rate.</div>
       </div>
       <div class="grid2">
         <div class="card">
@@ -154,7 +154,7 @@
               </div>
             </details>
           </div>
-          <p class="note">How fast prices rise each year; the shaded band is the 2–4% government target.</p>
+          <p class="note">How fast prices rise each year; the shaded band is the 2–4% government target. Turn on the 12-month average in the legend.</p>
           <div id="headlineChart" class="plot tall"></div>
           <div class="caption" id="alt-headline" hidden>Line chart of overall and core inflation, January 2018 to October 2026,
             with a shaded 2–4% target band. Headline peaks at 8.7% in January 2023 and 7.8% in October 2026; core is smoother and lags.</div>
@@ -173,7 +173,7 @@
           </div>
           <p class="note">Each square is one month: red is hotter than 3%, blue is cooler.</p>
           <div id="calendarChart" class="plot tall"></div>
-          <div class="caption">Values at or above 15% are clipped and labelled 15+.</div>
+          <div class="caption">Colours run from 0% to 9%; months at 9% or more show the darkest red (9%+ on the key). Hover a square for its exact value.</div>
         </div>
       </div>
       <div class="card">
@@ -190,6 +190,10 @@
           <details class="card-more"><summary aria-label="Details for Forecast">ⓘ</summary>
             <div class="card-more-body">
               <p>Live SARIMA / Holt-Winters fit on PSA headline CPI.</p>
+              <p id="fcFitInfo">Fit details appear after a forecast runs.</p>
+              <p class="code">POST /api/forecast, live fit, LRU-cached<br>
+{ "model": "sarima|ets|both", "horizon": 6..36,<br>
+&nbsp;&nbsp;"shock_node": "COICOP", "shock_pct": -60..60, "shock_start": 1..36 }</p>
               <div class="card-tools">
                 <button class="tool" id="fcSqlBtn">View SQL</button>
                 <button class="tool" id="fcCsvBtn">CSV</button>
@@ -205,18 +209,15 @@
             <input id="fcHorizon" type="range" min="6" max="36" value="24"></div>
           <div><label for="fcShock">Price change <span id="fcShockVal">0</span>%</label>
             <input id="fcShock" type="range" min="-60" max="60" value="0"></div>
-          <div><label for="fcShockStart">Starts at month #</label>
+          <div><label for="fcShockStart">Price change starts in month</label>
             <input id="fcShockStart" type="number" min="1" max="36" value="1"></div>
-          <div><label for="fcNode">Affected item</label>
+          <div class="fc-node"><label for="fcNode">Affected item</label>
             <select id="fcNode"><option value="">None</option></select></div>
           <button class="btn primary" id="fcRun">Fit forecast</button>
         </div>
         <div id="fanChart" class="plot tall"></div>
-        <div class="caption" id="fcMeta">Shaded bands are likely ranges (80% and 95%). Price changes use the 2018 basket-weight approximation.</div>
-        <div class="sql-drawer" id="fcSql"><div class="meta">POST /api/forecast, live fit, LRU-cached</div>
-          <pre>POST /api/forecast
-{ "model": "sarima|ets|both", "horizon": 6..36,
-  "shock_node": "COICOP", "shock_pct": -60..60, "shock_start": 1..36 }</pre></div>
+        <div class="caption" id="fcMeta">Shaded band = 80% likely range (turn on the 95% range in the legend). Price changes use the 2018 basket-weight approximation.</div>
+        <div class="sql-drawer" id="fcSql"><div class="meta">/api/sql/headline</div><pre></pre></div>
       </div>
     </section>
 
@@ -264,7 +265,7 @@
           </div>
           <div class="card">
             <div class="card-head"><h3>What drives each prediction</h3></div>
-            <p class="note">Each dot is one region-month; click one to explain it below.</p>
+            <p class="note">Each dot is one region-month; colour shows whether that input was low or high. Click a dot to explain it below.</p>
             <div id="shapSwarm" class="plot"></div>
           </div>
         </div>
@@ -309,7 +310,7 @@
         <summary>Spending categories</summary>
         <div class="card">
           <div class="card-head"><h3>Spending category details</h3><span class="hint">latest month</span></div>
-          <p class="note">Basket share and latest inflation for each spending category.</p>
+          <p class="note">Basket share and latest inflation for each spending category. "Push" is how many percentage points the category adds to headline inflation.</p>
           <div class="tablewrap"><table class="data" id="sectorTable"></table></div>
         </div>
       </details>
@@ -327,7 +328,7 @@
               </div>
             </details>
           </div>
-          <p class="note">Nearly seven decades of inflation, to put today's rate in context.</p>
+          <p class="note">Nearly seven decades of inflation, to put today's rate in context. The shaded band is the 2–4% target.</p>
           <div id="longChart" class="plot"></div>
         </div>
       </details>
